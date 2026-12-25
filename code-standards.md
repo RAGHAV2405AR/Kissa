@@ -28,6 +28,14 @@
 - Metadata in Postgres, media in Storage
 - Save each clip as soon as it is recorded, so nothing is lost
 
+## Credentials
+
+- Read secrets from backend environment variables or hosting secret settings.
+- Keep actual .env files and .env directories ignored; .env.example is
+  versioned with empty credential fields only.
+- Review staged content and run the secret check before committing or pushing.
+- Never log, print or include actual API key values in error messages.
+
 ## File Organization
 - `frontend/` - React app
 - `backend/` - FastAPI app and tests

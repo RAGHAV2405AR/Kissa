@@ -42,3 +42,18 @@ scope change.
    configuration. Commit verified work locally and push at least one
    meaningful commit daily to the designated public hackathon repository
    once its remote is configured. Record the commit hash in the tracker.
+
+## Secret handling before every commit and push
+
+- Real environment files and directories stay local and ignored. Commit
+  only .env.example templates with empty credential fields.
+- Keep Sarvam, Supabase service-role and image-provider keys server-side.
+  Never put them in VITE_* variables, source code, screenshots or logs.
+- Review staged file names and run `python scripts/check_secrets.py`.
+  The repository's pre-commit and pre-push hooks also check staged files
+  and outgoing commits. Enable them in any fresh clone with
+  `git config core.hooksPath .githooks`.
+- Automated checks are best-effort; inspect unfamiliar files before
+  staging them and never bypass a credential warning.
+- If a credential is exposed, revoke or rotate it immediately and
+  coordinate removal from Git history.

@@ -12,6 +12,7 @@
 - Updated homepage per user sketch: orange #FF5400 and cream #F8EEE8, illustrated hero, scroll-through explanation and memory creation, separate image/text template cards. Browser breakpoint checks at 360, 768, 1280 and 1920 pixels found no horizontal overflow or card overlap. Friends and family have equal product priority.
 - Centered the introductory line above the hero headline.
 - Added Raghav Bhardwaj's bilingual creator bio and accessible GitHub, LinkedIn and X profile icons in About us.
+- Audited published Git history for credentials; no actual API key was found. Documented secret handling and configured local pre-commit and pre-push checks.
 - Local implementation commits: `90e949c` foundation, `61a90b3` redesign, `72da9b4` center introduction, `f075c43` creator bio, `0add72d` X link.
 
 ## In Progress
