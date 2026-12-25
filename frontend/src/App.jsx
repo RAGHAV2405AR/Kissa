@@ -54,6 +54,18 @@ function Home({ text, lang }) {
     <footer className="about-section" id="about-us">
       <h2>{english ? 'About us' : 'हमारे बारे में'}</h2>
       <p>{english ? 'Kissa brings friends and family together through real stories, original voices and illustrated keepsakes.' : 'किस्सा दोस्तों और परिवार को असली कहानियों, आवाज़ों और चित्रों के ज़रिए जोड़ता है।'}</p>
+      <div className="creator">
+        <h3>{english ? 'Meet Raghav Bhardwaj' : 'राघव भारद्वाज से मिलें'}</h3>
+        <p>{english ? 'I’m a student and the creator of Kissa, built for the Call Family More track of the Sarvam AI Year-End Hackathon.' : 'मैं एक छात्र और किस्सा का निर्माता हूँ। मैंने इसे सर्वम एआई ईयर-एंड हैकाथॉन के Call Family More ट्रैक के लिए बनाया है।'}</p>
+        <div className="creator-links">
+          <a href="https://github.com/RAGHAV2405AR" target="_blank" rel="noopener noreferrer" aria-label="Raghav's GitHub profile" title="GitHub">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.87c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.03A9.58 9.58 0 0 1 12 6.82c.85 0 1.7.11 2.5.33 1.91-1.3 2.75-1.03 2.75-1.03.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.84-2.34 4.69-4.57 4.94.36.31.68.92.68 1.85v2.76c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
+          </a>
+          <a href="https://www.linkedin.com/in/raghav-bhardwaj-a89013318" target="_blank" rel="noopener noreferrer" aria-label="Raghav's LinkedIn profile" title="LinkedIn">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M20.5 2h-17A1.5 1.5 0 0 0 2 3.5v17A1.5 1.5 0 0 0 3.5 22h17a1.5 1.5 0 0 0 1.5-1.5v-17A1.5 1.5 0 0 0 20.5 2ZM8 19H5V10h3v9ZM6.5 8.7a1.75 1.75 0 1 1 0-3.5 1.75 1.75 0 0 1 0 3.5ZM19 19h-3v-4.7c0-1.1-.02-2.5-1.55-2.5-1.55 0-1.79 1.2-1.79 2.42V19h-3v-9h2.88v1.23h.04a3.15 3.15 0 0 1 2.83-1.55c3.03 0 3.59 2 3.59 4.6V19Z"/></svg>
+          </a>
+        </div>
+      </div>
     </footer>
   </main>;
 }

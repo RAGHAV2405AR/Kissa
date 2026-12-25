@@ -93,6 +93,11 @@ html[lang="hi"] .hero h1 { font-size: clamp(44px, 7vw, 100px); line-height: 1.06
 .about-section { border-top: 1px solid var(--border); padding: 35px clamp(20px, 5vw, 80px); max-width: 1440px; margin: auto; }
 .about-section h2 { font: 800 30px/1.1 var(--display); margin: 0 0 8px; }
 .about-section p { max-width: 680px; margin: 0; color: var(--muted); }
+.creator { margin-top: 24px; }
+.creator h3 { font: 800 27px/1.1 var(--display); margin: 0 0 8px; }
+.creator-links { display: flex; gap: 12px; margin-top: 16px; }
+.creator-links a { display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid var(--text); border-radius: 50%; }
+.creator-links a:hover { background: var(--accent); }
 
 .inner { max-width: 780px; margin: 40px auto; padding: 0 24px; }
 .inner h1 { font: 800 clamp(42px, 6vw, 60px)/1.08 var(--display); margin: 24px 0; overflow-wrap: anywhere; }
