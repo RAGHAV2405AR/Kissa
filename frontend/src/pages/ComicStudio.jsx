@@ -93,7 +93,7 @@ export default function ComicStudio({ lang }) {
         {listenUrl ? <>
           <p>{wording('Anyone with this QR or link can listen to the original recordings.', 'इस QR या लिंक वाला कोई भी व्यक्ति असली रिकॉर्डिंग सुन सकता है।')}</p>
           {!book.listen_url && <p className="comic-hint">{wording('This QR uses the current website address. A public deployment is needed for listening on other devices.', 'यह QR वर्तमान वेबसाइट का पता उपयोग करता है। दूसरे उपकरणों के लिए सार्वजनिक वेबसाइट चाहिए।')}</p>}
-          <div className="comic-toolbar"><Link className="primary" to={'/listen/' + book.token}>{wording('Open listening page →', 'सुनने का पेज खोलें →')}</Link>
+          <div className="comic-toolbar"><Link className="primary" to={'/listen/' + book.token} state={{ comicStoryId: storyId }}>{wording('Open listening page →', 'सुनने का पेज खोलें →')}</Link>
             <button className="secondary-action" disabled={!!busy} onClick={() => action('revoke', '/publish', { method: 'DELETE' })}>{wording('Revoke link', 'लिंक हटाएँ')}</button></div>
         </> : <><p>{wording('Add a QR code to your comic so friends and family can hear the original voice.', 'कॉमिक पर QR जोड़ें ताकि दोस्त और परिवार असली आवाज़ सुन सकें।')}</p>
           <label className="checkbox"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/>{wording('The storyteller agrees to share the recordings with anyone who has the QR or link.', 'कहानी सुनाने वाला QR या लिंक से रिकॉर्डिंग साझा करने के लिए सहमत है।')}</label>

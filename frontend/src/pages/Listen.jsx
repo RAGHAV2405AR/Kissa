@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { request } from '../api';
 
 export default function Listen({ lang }) {
   const { token } = useParams();
+  const { state } = useLocation();
   const [memory, setMemory] = useState(null);
   const [failed, setFailed] = useState(false);
   const hi = lang === 'hi';
@@ -17,6 +18,9 @@ export default function Listen({ lang }) {
   }, [token]);
   return <main className="inner listening-page">
     <div className="panel">
+      {state?.comicStoryId && <Link className="back listen-back" to={'/comic/' + state.comicStoryId} onClick={() => window.scrollTo(0, 0)}>
+        ← {hi ? 'कॉमिक किताब पर वापस जाएँ' : 'Back to comic book'}
+      </Link>}
       <p className="listen-brand">Kissa. ✦</p>
       {failed ? <h1>{hi ? 'यह याद उपलब्ध नहीं है।' : 'This memory is unavailable.'}</h1> : memory ? <>
         <h1>{memory.title}</h1>
