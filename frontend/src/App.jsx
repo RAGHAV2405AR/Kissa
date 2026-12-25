@@ -64,6 +64,9 @@ function Home({ text, lang }) {
           <a href="https://www.linkedin.com/in/raghav-bhardwaj-a89013318" target="_blank" rel="noopener noreferrer" aria-label="Raghav's LinkedIn profile" title="LinkedIn">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M20.5 2h-17A1.5 1.5 0 0 0 2 3.5v17A1.5 1.5 0 0 0 3.5 22h17a1.5 1.5 0 0 0 1.5-1.5v-17A1.5 1.5 0 0 0 20.5 2ZM8 19H5V10h3v9ZM6.5 8.7a1.75 1.75 0 1 1 0-3.5 1.75 1.75 0 0 1 0 3.5ZM19 19h-3v-4.7c0-1.1-.02-2.5-1.55-2.5-1.55 0-1.79 1.2-1.79 2.42V19h-3v-9h2.88v1.23h.04a3.15 3.15 0 0 1 2.83-1.55c3.03 0 3.59 2 3.59 4.6V19Z"/></svg>
           </a>
+          <a href="https://x.com/RAGHAVB24" target="_blank" rel="noopener noreferrer" aria-label="Raghav's X profile" title="X">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.4L5.5 22H2.3l7.4-8.4L2 2h6.5l4.4 6.7L18.9 2Zm-1.1 18h1.7L7.4 4H5.6l12.2 16Z"/></svg>
+          </a>
         </div>
       </div>
     </footer>
