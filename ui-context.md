@@ -90,8 +90,8 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
   If AI notes
   are unavailable, explain the editable starter draft. Resume unapproved
   storyboards directly in review mode.
-- Comic studio: dedicated page with a designed comic-page preview, title,
-  one approved caption, illustration area, original voice player and scene notes.
+- Comic studio: dedicated page with a centered comic-page preview, title,
+  one approved caption and illustration area.
   Display pending artwork and QR placeholders until generation is implemented.
 - Print: one A4 portrait keepsake per story with title, illustration,
   caption and QR. Print CSS hides all app controls.
