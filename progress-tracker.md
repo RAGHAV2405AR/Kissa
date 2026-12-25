@@ -9,7 +9,7 @@
 ## Completed
 - Context audit: clarified recurring conversation, consent, publication, retries, and submission deadline.
 
-- Approved bright, scrapbook-inspired homepage with one Start a memory action, My memories navigation and illustrated recall templates. Friends and family have equal product priority.
+- Updated homepage per user sketch: orange #FF5400 and cream #F8EEE8, illustrated hero, scroll-through explanation and memory creation, separate image/text template cards. Browser breakpoint checks at 360, 768, 1280 and 1920 pixels found no horizontal overflow or card overlap. Friends and family have equal product priority.
 
 ## In Progress
 - Part 1 local React/FastAPI build verified; draft creation and Hindi switch tested in the browser. Supabase schema supplied; local SQLite and an opaque HttpOnly collection cookie are used until hosted configuration is available. GitHub remote, hosting credentials and art consistency experiment remain pending.

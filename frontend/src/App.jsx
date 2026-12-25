@@ -9,17 +9,39 @@ const content = {
 };
 
 function Home({ text, lang }) {
+  const english = lang === 'en';
+  useEffect(() => {
+    const section = document.getElementById(window.location.hash.slice(1));
+    section?.scrollIntoView();
+  }, []);
   return <main className="home">
     <section className="hero">
       <div className="hero-copy">
-        <h1>{lang === 'en' ? <>Good times.<br/>Great <span className="underlined">stories.</span></> : text.headline}</h1>
+        <p className="hero-intro">{english ? 'Every good story deserves to be remembered.' : 'हर अच्छी कहानी याद रखे जाने के लायक है।'}</p>
+        <h1>{english ? <>Good times.<br/>Great stories.</> : text.headline}</h1>
         <p>{text.subtitle}</p>
-        <Link className="primary" to="/start">{text.start}<span aria-hidden="true">→</span></Link>
       </div>
-      <div className="collage" role="img" aria-label="Friends laughing over tea, a road trip, a family conversation and an illustrated comic"/>
+      <img className="hero-illustration" src="/kissa-hero.png" alt="Friends and family sharing stories, connected by an illustrated comic book"/>
+      <a className="scroll-link" href="#how-it-works">{english ? 'Discover how it works' : 'जानें कैसे काम करता है'} <span aria-hidden="true">↓</span></a>
     </section>
+    <section className="how-section" id="how-it-works">
+      <h2>{text.how}</h2>
+      <div className="how-grid">
+        {text.steps.map((step, index) => <article className="how-card" key={step}>
+          <span className="step-number">0{index + 1}</span>
+          <h3>{(english ? ['Tell it.', 'Make it yours.', 'Keep it forever.'] : ['सुनाएँ।', 'अपना बनाएँ।', 'सहेजकर रखें।'])[index]}</h3>
+          <p>{step}</p>
+        </article>)}
+      </div>
+    </section>
+    <section className="create-section" id="create-memory">
+      <div className="create-copy">
+        <h2>{english ? 'Bring your memories to pages.' : 'अपनी यादों को पन्नों पर लाएँ।'}</h2>
+        <p>{english ? 'From spontaneous road trips to stories over chai, turn the moments you share into something you can hold.' : 'सफ़र से लेकर चाय पर हुई बातचीत तक, अपने साथ बिताए पलों को एक यादगार किताब में बदलें।'}</p>
+        <Link className="primary" to="/start">{text.start}<span aria-hidden="true">↗</span></Link>
+      </div>
     <section className="prompts" aria-labelledby="prompts-heading">
-      <h2 id="prompts-heading">{text.stories}<span className="spark" aria-hidden="true">✦</span></h2>
+      <h3 id="prompts-heading">{text.stories}</h3>
       <p>{text.pick}</p>
       <div className="template-grid">
         {templates.map(template => <Link className="template" key={template.id} to={'/start?template=' + template.id}>
@@ -28,6 +50,11 @@ function Home({ text, lang }) {
         </Link>)}
       </div>
     </section>
+    </section>
+    <footer className="about-section" id="about-us">
+      <h2>{english ? 'About us' : 'हमारे बारे में'}</h2>
+      <p>{english ? 'Kissa brings friends and family together through real stories, original voices and illustrated keepsakes.' : 'किस्सा दोस्तों और परिवार को असली कहानियों, आवाज़ों और चित्रों के ज़रिए जोड़ता है।'}</p>
+    </footer>
   </main>;
 }
 
@@ -82,7 +109,7 @@ export default function App() {
   useEffect(() => { document.documentElement.lang = lang; localStorage.setItem('kissa-language', lang); }, [lang]);
   return <>
     <header><Link className="brand" to="/" aria-label="Kissa home"><span className="brand-mark" aria-hidden="true">•••</span>Kissa</Link>
-      <nav aria-label="Main navigation"><NavLink to="/how-it-works">{text.how}</NavLink><NavLink to="/memories">{text.memories}</NavLink>
+      <nav aria-label="Main navigation"><a href="/#about-us">{lang === 'en' ? 'About us' : 'हमारे बारे में'}</a><a href="/#how-it-works">{text.how}</a><NavLink to="/memories">{text.memories}</NavLink>
         <div className="languages"><button className={lang === 'en' ? 'selected' : ''} aria-pressed={lang === 'en'} onClick={() => setLang('en')}>English</button><span>/</span><button className={lang === 'hi' ? 'selected' : ''} aria-pressed={lang === 'hi'} onClick={() => setLang('hi')}>हिंदी</button></div>
       </nav>
     </header>

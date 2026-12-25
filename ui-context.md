@@ -1,41 +1,29 @@
 # UI Context
 
-## Approved visual direction
+## Current visual direction
 
-Bright, social and scrapbook-inspired. Use a near-white page, bold rounded
-dark typography, hot pink Kissa branding, black pill-shaped primary
-actions, and pink, lavender and yellow paper accents. Realistic candid
-photographs of friends and family sit alongside illustrated comic art,
-torn paper, tape and subtle hand-drawn marks. Both groups receive equal
-prominence in imagery, copy and examples.
-
-Approved mockup: [kissa-approved-ui.png](kissa-approved-ui.png).
-The written navigation below supersedes the extra Memories label in the
-mockup. The mockup is a visual reference; implement accessible controls
-and separate responsive assets.
+Orange and warm cream editorial design based on the user's updated sketch.
+Use #FF5400 for expressive branding and major headings and #F8EEE8 as the
+page background. Dark text and controls anchor the layout. The hero
+uses original orange ink artwork depicting friends and family with an
+illustrated book, available at frontend/public/kissa-hero.png.
 
 ## Colors
 
-| Role | CSS variable | Value |
-| --- | --- | --- |
-| Page background | `--bg-base` | `#FAF8F8` |
-| Surface | `--bg-surface` | `#FFFFFF` |
-| Primary text | `--text-primary` | `#181419` |
-| Muted text | `--text-muted` | `#625C63` |
-| Primary action | `--accent-primary` | `#181419` |
-| Branding | `--accent-ink` | `#E92377` |
-| Pink | `--block-pink` | `#F8A5C9` |
-| Lavender | `--block-lavender` | `#D0B4F9` |
-| Yellow | `--block-yellow` | `#FFDA69` |
-| Border | `--border-default` | `#E8DCD4` |
-| Error | `--state-error` | `#A32620` |
-| Success | `--state-success` | `#1F6B45` |
+| Role | Value |
+| --- | --- |
+| Page background | #F8EEE8 |
+| Brand accent | #FF5400 |
+| Surface | #FFFAF6 |
+| Text / primary action | #211B18 |
+| Secondary text | #64564F |
+| Border | #DCC9BE |
 
 ## Typography
 
-Use a heavy rounded display typeface (Baloo 2, 800) and a clean readable
-UI face (Mukta, 400–700), with Devanagari support. Body text is at least
-18px; small labels at least 15px. Use strong hierarchy and natural sentence case.
+Barlow Condensed 900 for oversized English display headings, Mukta
+for UI copy and Devanagari. Maintain readable scale, strong hierarchy
+and natural sentence case outside display headings.
 
 ## Border Radius
 
@@ -66,21 +54,17 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
 
 ## Layout Patterns
 
-- Header: pink Kissa wordmark on the left; How it works, My memories,
-  English / हिंदी on the right. No duplicate Memories link or New memory button.
-- Home hero: left-aligned headline "Good times. Great stories." and copy
-  "Turn conversations with friends and loved ones into comics you can hear."
-  One prominent dark pill button, "Start a memory". On the right, a
-  photographic scrapbook collage with friends, family, a comic and voice
-  waveform. Use a stacked layout on mobile.
-- Below hero: "What's your story?" with subtitle "Pick a prompt to bring a
-  memory back." Three illustrated, clickable template cards with arrows:
-  A trip to remember, The college days, A moment that made you laugh.
-  Each opens a matching recall prompt, then the normal recording flow.
-  Cards represent templates and carry no saved-story dates.
-- My memories: private library for actual saved stories; show next planned
-  conversation after a story is finished. How it works explains record,
-  approve and share. Keep both routes accessible on small screens.
+- Header: orange Kissa wordmark, About us, How it works, My memories,
+  and English / हिंदी language switch.
+- Hero: centered typographic headline "Good times. Great stories."
+  and original horizontal orange illustration. Scroll action leads to
+  How it works, a full-width orange section with three steps.
+- Next section: "Bring your memories to pages." with one Start a memory
+  action, followed by "What's your story?" recall templates.
+- Template cards use vertical image and text regions, independent width
+  constraints and responsive columns. Never overlap text and art.
+- About us footer explains the equal focus on friends and family.
+- My memories remains the private library of saved memories.
 - Hindi / English switch in every app header
 - Order: tell, stop, questions, approve, book
 - One task per screen, one main button, reachable by thumb.
