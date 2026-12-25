@@ -137,6 +137,15 @@ validated en, hi or hinglish label alongside the question. Bulbul selects
 the corresponding English, Hindi or Hindi-English conversational voice.
 Roman-script Hindi and mixed Hindi/English input are supported.
 
+Storyboard generation selects exact, ordered transcript spans before the
+model request. Sarvam 105B supplies illustration notes indexed by excerpt
+ID plus the title and next question. The backend assembles captions directly
+from those spans and verifies their offsets. It creates four to six panels
+when sufficient text is available and fewer for very short memories.
+An invalid or unavailable provider response produces an explicitly labeled
+editable starter draft with verified captions; no automatic extra paid
+request is made.
+
 ## Library and Monthly Book
 
 - `collections`: id, recovery_token_hash. `stories` gains collection_id,

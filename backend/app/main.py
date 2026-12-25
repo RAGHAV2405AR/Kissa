@@ -3,6 +3,7 @@ import sqlite3
 import io
 import wave
 import json
+import logging
 from contextlib import closing, contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -15,7 +16,7 @@ from pydantic import BaseModel, Field, StrictBool
 from dotenv import load_dotenv
 from .sarvam.stt import transcribe
 from .sarvam import chat, tts
-from .story.storyboard import revision, validate_panels
+from .story.storyboard import assemble_storyboard, exact_excerpts, fallback_storyboard, revision, validate_panels
 
 load_dotenv(Path(__file__).parent.parent / ".env")
 
@@ -23,6 +24,7 @@ app = FastAPI(title="Kissa API")
 database = Path(os.getenv("KISSA_DATABASE", str(Path(__file__).parent.parent / "local.sqlite3")))
 cookie_name = "kissa_collection"
 secure_cookie = os.getenv("KISSA_SECURE_COOKIE", "false").lower() == "true"
+logger = logging.getLogger("uvicorn.error")
 
 
 @contextmanager
@@ -449,15 +451,26 @@ def generate_storyboard(story_id: UUID, request: Request) -> dict:
             return {"ok": True, "data": saved}
         if any(row["status"] == "pending" for row in followup_rows(db, story_id.hex)):
             raise HTTPException(409, "Answer or skip the current question first")
+    excerpts = exact_excerpts(clips)
+    if not excerpts:
+        raise HTTPException(409, "Record or save more story text first")
+    generation_mode = "sarvam"
     try:
-        proposal = chat.storyboard({"clips": clips})
-        panels = validate_panels(proposal, clips)
-    except Exception:
-        raise HTTPException(503, "A verified storyboard could not be generated. Please retry.")
+        plan = chat.storyboard({"clips": clips, "excerpts": [
+            {"excerpt_id": item["excerpt_id"], "caption": item["caption"]} for item in excerpts]})
+        proposal = assemble_storyboard(plan, excerpts)
+        if {note.excerpt_id for note in plan.scenes} != {item["excerpt_id"] for item in excerpts}:
+            generation_mode = "partial"
+    except Exception as exc:
+        logger.warning("Storyboard provider response unavailable or invalid: %s", type(exc).__name__)
+        proposal = fallback_storyboard(excerpts, clips)
+        generation_mode = "fallback"
+    panels = validate_panels(proposal, clips)
     with connection() as db:
         if revision(transcript_context(db, story_id.hex)) != revision(clips):
             raise HTTPException(409, "Transcript changed; generate again")
-        data = {"title": proposal.title, "panels": panels, "next_question": proposal.next_question}
+        data = {"title": proposal.title, "panels": panels, "next_question": proposal.next_question,
+                "generation_mode": generation_mode}
         db.execute("""INSERT INTO storyboards (story_id, revision, proposal) VALUES (?, ?, ?)
                       ON CONFLICT(story_id) DO UPDATE SET revision=excluded.revision,
                       proposal=excluded.proposal, approved=0, next_date=NULL""",
@@ -471,13 +484,15 @@ def approve_storyboard(story_id: UUID, body: StoryboardApproval, request: Reques
     with connection() as db:
         owned_story(db, request, story_id.hex)
         clips = transcript_context(db, story_id.hex)
-        if body.revision != revision(clips) or not current_storyboard(db, story_id.hex, clips):
+        saved = current_storyboard(db, story_id.hex, clips)
+        if body.revision != revision(clips) or not saved:
             raise HTTPException(409, "Transcript changed; generate a new storyboard")
         try:
             panels = validate_panels(body, clips)
         except ValueError:
             raise HTTPException(400, "Every caption must be an exact, unique excerpt from its selected transcript")
-        data = {"title": body.title, "panels": panels, "next_question": body.next_question}
+        data = {"title": body.title, "panels": panels, "next_question": body.next_question,
+                "generation_mode": saved.get("generation_mode", "sarvam")}
         db.execute("UPDATE storyboards SET proposal = ?, approved = 1, next_date = ? WHERE story_id = ?",
                    (json.dumps(data, ensure_ascii=False), body.next_date.isoformat() if body.next_date else None, story_id.hex))
         return {"ok": True, "data": current_storyboard(db, story_id.hex, clips)}

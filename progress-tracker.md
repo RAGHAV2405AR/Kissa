@@ -79,6 +79,14 @@ Multiple smaller commits are fine. Never include credentials or personal media.
       from the latest saved transcript instead of the interface language.
       Live tests passed for English, native-script Hindi, mixed-script Hinglish,
       Roman Hindi and Roman Hinglish; mixed-language Bulbul WAV verified.
+- [x] Storyboard fix: exact caption excerpts selected before Sarvam 105B
+      generates scene descriptions. Short memories and invalid provider
+      responses produce an editable verified draft. Full synthetic API flow
+      passed with live Hinglish question/Bulbul, answer and skip, three-question
+      cap, English and Hinglish storyboards, approval, date restoration,
+      caption rejection and revision invalidation. Verified current real
+      memory's Create storyboard button generated five Sarvam panels with
+      approval available; left the real storyboard for the storyteller to approve.
 - [ ] Real friend and family end-to-end review and extended recording test.
 - Check: both friend and family examples generate relevant follow-ups;
   invalid captions are rejected and transcript edits invalidate approval.

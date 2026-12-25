@@ -12,6 +12,8 @@ const copy = {
     prompt: 'Record your answer using the recording controls above, or skip the question.',
     unavailable: 'Could not complete this action. Check your transcript and try again.',
     ready: 'Record a memory and save the transcript to begin.',
+    fallback: 'A verified draft is ready. Some illustration notes use your transcript because AI scene generation was unavailable. You can edit them before approval.',
+    pending: 'Answer or skip your current question before creating the storyboard.',
     edit: 'Edit storyboard', panel: 'Panel', titleLabel: 'Book title', answered: 'Answered', skipped: 'Skipped',
   },
   hi: {
@@ -24,6 +26,8 @@ const copy = {
     prompt: 'ऊपर रिकॉर्डिंग बटन से जवाब दें, या सवाल छोड़ें।',
     unavailable: 'यह काम पूरा नहीं हो सका। बातचीत जाँचकर फिर प्रयास करें।',
     ready: 'शुरू करने के लिए याद रिकॉर्ड करें और सभी हिस्सों की बातचीत सहेजें।',
+    fallback: 'सटीक कैप्शन वाला ड्राफ़्ट तैयार है। एआई चित्र विवरण उपलब्ध न होने पर कुछ विवरण आपकी बातचीत से बनाए गए हैं। मंज़ूरी से पहले उन्हें बदल सकते हैं।',
+    pending: 'स्टोरीबोर्ड बनाने से पहले मौजूदा सवाल का जवाब दें या उसे छोड़ें।',
     edit: 'स्टोरीबोर्ड बदलें', panel: 'पैनल', titleLabel: 'किताब का नाम', answered: 'जवाब दिया', skipped: 'छोड़ दिया',
   },
 };
@@ -33,20 +37,27 @@ export default function StoryFlow({ storyId, lang, clips, disabled }) {
   const [questions, setQuestions] = useState([]);
   const [board, setBoard] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   const path = '/stories/' + storyId;
-  const ready = clips.length > 0 && clips.every(clip => clip.transcript_raw !== null || clip.transcript_edited !== null);
+  const ready = clips.some(clip => (clip.transcript_edited ?? clip.transcript_raw ?? '').trim()) &&
+    clips.every(clip => clip.transcript_raw !== null || clip.transcript_edited !== null);
   const signature = JSON.stringify(clips.map(clip => [clip.id, clip.transcript_raw, clip.transcript_edited]));
   const pending = questions.find(question => question.status === 'pending');
 
   useEffect(() => {
     let current = true;
+    setLoading(true);
     Promise.all([request(path + '/followups'), request(path + '/storyboard')])
       .then(([savedQuestions, savedBoard]) => {
-        if (current) { setQuestions(savedQuestions); setBoard(savedBoard); setEditing(false); }
+        if (current) {
+          setQuestions(savedQuestions); setBoard(savedBoard);
+          setEditing(Boolean(savedBoard && !savedBoard.approved));
+        }
       })
-      .catch(() => { if (current) setError(text.unavailable); });
+      .catch(() => { if (current) setError(text.unavailable); })
+      .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [path, signature]);
 
@@ -80,7 +91,10 @@ export default function StoryFlow({ storyId, lang, clips, disabled }) {
 
   function updatePanel(index, field, value) {
     setBoard(current => ({ ...current, panels: current.panels.map((panel, i) =>
-      i !== index ? panel : { ...panel, [field]: value }) }));
+      i !== index ? panel : {
+        ...panel, [field]: value,
+        ...(['clip_id', 'caption'].includes(field) ? { source_start: null, source_end: null } : {}),
+      }) }));
   }
 
   function approve() {
@@ -88,14 +102,15 @@ export default function StoryFlow({ storyId, lang, clips, disabled }) {
       const payload = {
         revision: board.revision, title: board.title, next_question: board.next_question,
         next_date: board.next_date || null,
-        panels: board.panels.map(({ clip_id, caption, scene }) => ({ clip_id, caption, scene })),
+        panels: board.panels.map(({ clip_id, caption, scene, source_start, source_end }) =>
+          ({ clip_id, caption, scene, source_start, source_end })),
       };
       setBoard(await request(path + '/approve', { method: 'POST', body: JSON.stringify(payload) }));
       setEditing(false);
     });
   }
 
-  const locked = busy || disabled;
+  const locked = busy || disabled || loading;
   const canAnswer = pending && clips.some(clip => clip.position >= pending.start_position &&
     (clip.transcript_edited ?? clip.transcript_raw ?? '').trim());
 
@@ -121,11 +136,13 @@ export default function StoryFlow({ storyId, lang, clips, disabled }) {
       {!pending && questions.length < 3 && !board?.approved && <button className="primary" disabled={locked || !ready} onClick={ask}>{busy ? text.wait : text.ask}</button>}
     </div>
     <h2>{text.title}</h2>
+    {pending && <p className="clip-note">{text.pending}</p>}
     {!board ? <button className="primary" disabled={locked || !ready || !!pending} onClick={() => run(async () => {
       setBoard(await request(path + '/storyboard', { method: 'POST' }));
       setEditing(true);
     })}>{busy ? text.wait : text.generate}</button> : <>
       <p>{text.review}</p>
+      {['fallback', 'partial'].includes(board.generation_mode) && <p role="status" className="clip-note">{text.fallback}</p>}
       <div className="panel storyboard-title">
         <label>{text.titleLabel}<input disabled={!editing || locked} value={board.title} onChange={event => setBoard({ ...board, title: event.target.value })}/></label>
       </div>

@@ -46,7 +46,7 @@ Stories are saved, and a month's stories can become one book.
    speaks into the phone.
 2. The teller gives consent, taps record and tells the memory.
 3. Kissa asks up to 3 follow-ups aloud; the teller answers or skips each.
-4. Kissa picks the key moments as a book of 4-6 panels; the teller edits and approves them.
+4. Kissa selects exact transcript excerpts for a book of 4-6 panels when enough text is available (fewer for very short memories); Sarvam 105B describes the illustrations and the teller edits and approves them.
 5. Add one photo of each main person (optional).
 6. Kissa draws character sheets, then the panels.
 7. Print the book (or saves as PDF); scanning the QR opens
