@@ -109,8 +109,10 @@ Multiple smaller commits are fine. Never include credentials or personal media.
       exact-caption approval, private comic-library access, draft naming,
       provider failures and stale transcript revision handling. Both tests
       and the production frontend build passed.
-- [x] Prepared Part 3 feature-branch release with credential checks enabled;
-      no actual environment file, API key, recording or local database is staged.
+- [x] Pushed Part 3 to `feature/part-3-ai-storyboard` and verified remote
+      commit `064083c`. Audited all ten outgoing commits (107 unique blobs);
+      no actual environment file, API key, recording or local database found.
+      Remote main remains at the merged Part 2 baseline `93aa02d`.
 - [ ] Real friend and family end-to-end review and extended recording test.
 - Check: both friend and family examples generate relevant follow-ups;
   invalid captions are rejected and transcript edits invalidate approval.
