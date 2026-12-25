@@ -22,6 +22,12 @@ a paid API: check current price and set a spending limit.
 
 ## System Boundaries
 
+Part 1 local development uses SQLite with an opaque, high-entropy HttpOnly
+collection-session cookie. FastAPI supports health, draft creation with consent
+and private draft listing. The Supabase schema is prepared for hosted storage;
+the hosted database connection and production session/recovery implementation
+remain pending.
+
 - `frontend/src/pages/` - screens, including `/`, `/how-it-works`, `/memories` and `/listen/:token`
 - `frontend/src/lib/templates/` - bilingual, curated recall prompts keyed by stable template ID; selection starts the same recording flow as the hero action.
 - `frontend/src/lib/audio/` - capture, pause detection, WAV encoding

@@ -10,6 +10,9 @@
 - Context audit: clarified recurring conversation, consent, publication, retries, and submission deadline.
 
 - Updated homepage per user sketch: orange #FF5400 and cream #F8EEE8, illustrated hero, scroll-through explanation and memory creation, separate image/text template cards. Browser breakpoint checks at 360, 768, 1280 and 1920 pixels found no horizontal overflow or card overlap. Friends and family have equal product priority.
+- Centered the introductory line above the hero headline.
+- Added Raghav Bhardwaj's bilingual creator bio and accessible GitHub, LinkedIn and X profile icons in About us.
+- Local implementation commits: `90e949c` foundation, `61a90b3` redesign, `72da9b4` center introduction, `f075c43` creator bio, `0add72d` X link.
 
 ## In Progress
 - Part 1 local React/FastAPI build verified; draft creation and Hindi switch tested in the browser. Supabase schema supplied; local SQLite and an opaque HttpOnly collection cookie are used until hosted configuration is available. GitHub remote, hosting credentials and art consistency experiment remain pending.
@@ -27,6 +30,10 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 - [x] Build the approved responsive homepage, header, How it works,
       My memories empty state, Hindi/English toggle and three recall templates.
 - [x] Connect Start a memory and template selection to the consent screen.
+- [x] Polish the orange-and-cream layout and fix responsive overlap.
+- [x] Include creator biography and social profile links.
+- [x] Verify frontend production build and local consent-to-draft flow.
+- [ ] Push today's commits to the public GitHub repository (remote not configured).
 - [ ] Deploy frontend and backend; check the live URL on a phone.
 - [ ] Time-box a separate character consistency experiment to 60 minutes;
       use consented or synthetic references and test four panels.

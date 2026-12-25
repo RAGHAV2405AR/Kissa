@@ -57,13 +57,20 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
 - Header: orange Kissa wordmark, About us, How it works, My memories,
   and English / हिंदी language switch.
 - Hero: centered typographic headline "Good times. Great stories."
-  and original horizontal orange illustration. Scroll action leads to
+  and centered introductory line "Every good story deserves to be
+  remembered." and original horizontal orange illustration. Scroll action leads to
   How it works, a full-width orange section with three steps.
 - Next section: "Bring your memories to pages." with one Start a memory
   action, followed by "What's your story?" recall templates.
 - Template cards use vertical image and text regions, independent width
   constraints and responsive columns. Never overlap text and art.
-- About us footer explains the equal focus on friends and family.
+- About us footer explains the equal focus on friends and family and
+  introduces Raghav Bhardwaj, student and creator, with the Call Family
+  More hackathon track. Include accessible GitHub, LinkedIn and X icon
+  links opening the creator's profiles in separate tabs.
+  - GitHub: https://github.com/RAGHAV2405AR
+  - LinkedIn: https://www.linkedin.com/in/raghav-bhardwaj-a89013318
+  - X: https://x.com/RAGHAVB24
 - My memories remains the private library of saved memories.
 - Hindi / English switch in every app header
 - Order: tell, stop, questions, approve, book

@@ -29,5 +29,15 @@ No API keys are needed for this local milestone.
 
 Production build: `npm --prefix frontend run build`.
 
-Design: [approved homepage](kissa-approved-ui.png).
+Current design: [UI context](ui-context.md).
+Earlier design reference: [initial homepage mockup](kissa-approved-ui.png).
 Build milestones: [progress tracker](progress-tracker.md).
+
+## Creator
+
+Raghav Bhardwaj, student and creator of Kissa for the Call Family More
+track of the Sarvam AI Year-End Hackathon.
+
+[GitHub](https://github.com/RAGHAV2405AR) ·
+[LinkedIn](https://www.linkedin.com/in/raghav-bhardwaj-a89013318) ·
+[X](https://x.com/RAGHAVB24)
