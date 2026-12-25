@@ -4,6 +4,7 @@ import { request } from '../api';
 import { templates } from '../templates';
 import { startCapture } from '../lib/audio/capture';
 import { savePending, removePending, pendingFor } from '../lib/audio/pending';
+import StoryFlow from './StoryFlow';
 
 const words = {
   en: {
@@ -212,5 +213,6 @@ export default function Record({ lang }) {
     <h2>{text.transcript}</h2>
     {clips.length === 0 && <p>{text.empty}</p>}
     {clips.map(clip => <ClipEditor key={clip.id} clip={clip} storyId={storyId} text={text} onUpdate={update}/>)}
+    {story && <StoryFlow storyId={storyId} lang={lang} clips={clips} disabled={active || queued > 0}/>}
   </main>;
 }

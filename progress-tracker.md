@@ -1,10 +1,10 @@
 # Progress Tracker
 
 ## Current Phase
-- Part 2 implementation and local verification complete; extended real-phone recording and hosted deployment remain pending.
+- Part 3 implementation working on feature/part-3-ai-storyboard; integrated 105B and Bulbul. Extended real-phone testing and hosted deployment remain pending.
 
 ## Current Goal
-- Validate Part 2 with a 5–10 minute real-phone Hindi/Hinglish recording.
+- Validate the personalized question to approved storyboard experience on a real friend and family story.
 
 ## Completed
 - Context audit: clarified recurring conversation, consent, publication, retries, and submission deadline.
@@ -61,11 +61,17 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 
 ### Part 3 — Dec 27: AI conversation and approved storyboard
 
-- [ ] Use Sarvam 105B to ask up to three context-aware follow-ups;
+- [x] Use Sarvam 105B to ask up to three context-aware follow-ups;
       Bulbul reads them aloud and recorded answers join the transcript.
-- [ ] Generate 4–6 panel storyboard, validate exact caption sources,
+- [x] Generate 4–6 panel storyboard, validate exact caption sources,
       enable editing and explicit approval.
-- [ ] Save a suggested next conversation prompt and optional date.
+- [x] Save a suggested next conversation prompt and optional date.
+- [x] Verify live 105B question generation and structured storyboard output;
+      Bulbul returned valid WAV for English and Hindi questions.
+- [x] Regression: question and voice cache, ownership, answer and skip,
+      three-question cap, exact caption check, approval and date restoration,
+      and transcript revision invalidation passed with synthetic fixtures.
+- [ ] Real friend and family end-to-end review and extended recording test.
 - Check: both friend and family examples generate relevant follow-ups;
   invalid captions are rejected and transcript edits invalidate approval.
 - Suggested commit: `feat: add AI follow-ups and verified storyboards`

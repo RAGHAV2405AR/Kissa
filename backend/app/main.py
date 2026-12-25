@@ -2,8 +2,9 @@ import os
 import sqlite3
 import io
 import wave
+import json
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Iterator, Literal
 from uuid import UUID, uuid4
@@ -13,6 +14,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictBool
 from dotenv import load_dotenv
 from .sarvam.stt import transcribe
+from .sarvam import chat, tts
+from .story.storyboard import revision, validate_panels
 
 load_dotenv(Path(__file__).parent.parent / ".env")
 
@@ -39,6 +42,15 @@ def connection() -> Iterator[sqlite3.Connection]:
             duration_ms INTEGER NOT NULL, transcript_raw TEXT,
             transcript_edited TEXT, status TEXT NOT NULL DEFAULT 'pending',
             UNIQUE(story_id, position))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS followups (
+            id TEXT PRIMARY KEY, story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL, question TEXT NOT NULL, language TEXT NOT NULL,
+            start_position INTEGER NOT NULL, status TEXT NOT NULL,
+            audio BLOB, UNIQUE(story_id, position))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS storyboards (
+            story_id TEXT PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
+            revision TEXT NOT NULL, proposal TEXT NOT NULL,
+            approved INTEGER NOT NULL DEFAULT 0, next_date TEXT)""")
         yield db
 
 
@@ -205,3 +217,184 @@ def get_audio(story_id: UUID, clip_id: UUID, request: Request) -> Response:
         if not clip:
             raise HTTPException(404, "Clip not found")
         return Response(clip["audio"], media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
+
+class FollowupResolution(BaseModel):
+    action: Literal["answer", "skip"]
+
+
+class StoryboardApproval(chat.StoryboardProposal):
+    revision: str
+    next_date: date | None = None
+
+
+def transcript_context(db: sqlite3.Connection, story_id: str) -> list[dict]:
+    rows = db.execute("""SELECT id, position, transcript_raw, transcript_edited
+                       FROM clips WHERE story_id = ? ORDER BY position""", (story_id,)).fetchall()
+    if not rows or any(row["transcript_raw"] is None and row["transcript_edited"] is None for row in rows):
+        raise HTTPException(409, "Save a transcript for every recorded clip first")
+    clips = [{"id": row["id"], "position": row["position"],
+              "text": row["transcript_edited"] if row["transcript_edited"] is not None else row["transcript_raw"]}
+             for row in rows]
+    if not any(clip["text"].strip() for clip in clips):
+        raise HTTPException(409, "Record a memory first")
+    return clips
+
+
+def followup_rows(db: sqlite3.Connection, story_id: str) -> list[dict]:
+    return [dict(row) for row in db.execute(
+        """SELECT id, position, question, language, start_position, status,
+                  audio IS NOT NULL AS has_audio FROM followups WHERE story_id = ? ORDER BY position""",
+        (story_id,))]
+
+
+@app.get("/api/stories/{story_id}/followups")
+def list_followups(story_id: UUID, request: Request) -> dict:
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        return {"ok": True, "data": followup_rows(db, story_id.hex)}
+
+
+@app.post("/api/stories/{story_id}/followup")
+def create_followup(story_id: UUID, request: Request) -> dict:
+    check_origin(request)
+    with connection() as db:
+        story = owned_story(db, request, story_id.hex)
+        previous = followup_rows(db, story_id.hex)
+        if previous and previous[-1]["status"] == "pending":
+            return {"ok": True, "data": previous[-1]}
+        if len(previous) >= 3:
+            raise HTTPException(409, "Three follow-ups already completed")
+        clips = transcript_context(db, story_id.hex)
+        language = story["language"]
+        start = max(clip["position"] for clip in clips) + 1
+    try:
+        question = chat.followup({"language": language, "clips": clips,
+                                  "previous_questions": [row["question"] for row in previous]}).question
+    except Exception:
+        raise HTTPException(503, "Follow-up generation unavailable. Please retry.")
+    with connection() as db:
+        if revision(transcript_context(db, story_id.hex)) != revision(clips):
+            raise HTTPException(409, "Transcript changed; generate again")
+        current = followup_rows(db, story_id.hex)
+        if len(current) != len(previous):
+            return {"ok": True, "data": current[-1]}
+        question_id = uuid4().hex
+        db.execute("INSERT INTO followups VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL)",
+                   (question_id, story_id.hex, len(previous), question, language, start))
+        return {"ok": True, "data": followup_rows(db, story_id.hex)[-1]}
+
+
+@app.post("/api/stories/{story_id}/followups/{question_id}/voice")
+def generate_question_voice(story_id: UUID, question_id: UUID, request: Request) -> dict:
+    check_origin(request)
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        row = db.execute("SELECT * FROM followups WHERE id = ? AND story_id = ?",
+                         (question_id.hex, story_id.hex)).fetchone()
+        if not row:
+            raise HTTPException(404, "Question not found")
+        if row["audio"] is not None:
+            return {"ok": True, "data": {"has_audio": True}}
+        question, language = row["question"], row["language"]
+    try:
+        audio = tts.speak(question, language)
+    except Exception:
+        raise HTTPException(503, "Question audio unavailable. You can read it or retry.")
+    with connection() as db:
+        db.execute("UPDATE followups SET audio = ? WHERE id = ? AND audio IS NULL", (audio, question_id.hex))
+    return {"ok": True, "data": {"has_audio": True}}
+
+
+@app.get("/api/stories/{story_id}/followups/{question_id}/voice")
+def play_question_voice(story_id: UUID, question_id: UUID, request: Request) -> Response:
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        row = db.execute("SELECT audio FROM followups WHERE id = ? AND story_id = ?",
+                         (question_id.hex, story_id.hex)).fetchone()
+        if not row or row["audio"] is None:
+            raise HTTPException(404, "Question audio not found")
+        return Response(row["audio"], media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
+
+
+@app.patch("/api/stories/{story_id}/followups/{question_id}")
+def resolve_followup(story_id: UUID, question_id: UUID, body: FollowupResolution, request: Request) -> dict:
+    check_origin(request)
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        row = db.execute("SELECT * FROM followups WHERE id = ? AND story_id = ?",
+                         (question_id.hex, story_id.hex)).fetchone()
+        if not row:
+            raise HTTPException(404, "Question not found")
+        if row["status"] == "pending":
+            if body.action == "answer":
+                clips = transcript_context(db, story_id.hex)
+                if not any(clip["position"] >= row["start_position"] and clip["text"].strip() for clip in clips):
+                    raise HTTPException(409, "Record and transcribe your answer first")
+            status = "answered" if body.action == "answer" else "skipped"
+            db.execute("UPDATE followups SET status = ? WHERE id = ?", (status, question_id.hex))
+        return {"ok": True, "data": followup_rows(db, story_id.hex)}
+
+
+def current_storyboard(db: sqlite3.Connection, story_id: str, clips: list[dict]) -> dict | None:
+    row = db.execute("SELECT * FROM storyboards WHERE story_id = ?", (story_id,)).fetchone()
+    if not row or row["revision"] != revision(clips):
+        return None
+    return {**json.loads(row["proposal"]), "revision": row["revision"],
+            "approved": bool(row["approved"]), "next_date": row["next_date"]}
+
+
+@app.get("/api/stories/{story_id}/storyboard")
+def read_storyboard(story_id: UUID, request: Request) -> dict:
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        try:
+            clips = transcript_context(db, story_id.hex)
+        except HTTPException:
+            return {"ok": True, "data": None}
+        return {"ok": True, "data": current_storyboard(db, story_id.hex, clips)}
+
+
+@app.post("/api/stories/{story_id}/storyboard")
+def generate_storyboard(story_id: UUID, request: Request) -> dict:
+    check_origin(request)
+    with connection() as db:
+        story = owned_story(db, request, story_id.hex)
+        clips = transcript_context(db, story_id.hex)
+        saved = current_storyboard(db, story_id.hex, clips)
+        if saved:
+            return {"ok": True, "data": saved}
+        if any(row["status"] == "pending" for row in followup_rows(db, story_id.hex)):
+            raise HTTPException(409, "Answer or skip the current question first")
+        language = story["language"]
+    try:
+        proposal = chat.storyboard({"language": language, "clips": clips})
+        panels = validate_panels(proposal, clips)
+    except Exception:
+        raise HTTPException(503, "A verified storyboard could not be generated. Please retry.")
+    with connection() as db:
+        if revision(transcript_context(db, story_id.hex)) != revision(clips):
+            raise HTTPException(409, "Transcript changed; generate again")
+        data = {"title": proposal.title, "panels": panels, "next_question": proposal.next_question}
+        db.execute("""INSERT INTO storyboards (story_id, revision, proposal) VALUES (?, ?, ?)
+                      ON CONFLICT(story_id) DO UPDATE SET revision=excluded.revision,
+                      proposal=excluded.proposal, approved=0, next_date=NULL""",
+                   (story_id.hex, revision(clips), json.dumps(data, ensure_ascii=False)))
+        return {"ok": True, "data": current_storyboard(db, story_id.hex, clips)}
+
+
+@app.post("/api/stories/{story_id}/approve")
+def approve_storyboard(story_id: UUID, body: StoryboardApproval, request: Request) -> dict:
+    check_origin(request)
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        clips = transcript_context(db, story_id.hex)
+        if body.revision != revision(clips) or not current_storyboard(db, story_id.hex, clips):
+            raise HTTPException(409, "Transcript changed; generate a new storyboard")
+        try:
+            panels = validate_panels(body, clips)
+        except ValueError:
+            raise HTTPException(400, "Every caption must be an exact, unique excerpt from its selected transcript")
+        data = {"title": body.title, "panels": panels, "next_question": body.next_question}
+        db.execute("UPDATE storyboards SET proposal = ?, approved = 1, next_date = ? WHERE story_id = ?",
+                   (json.dumps(data, ensure_ascii=False), body.next_date.isoformat() if body.next_date else None, story_id.hex))
+        return {"ok": True, "data": current_storyboard(db, story_id.hex, clips)}

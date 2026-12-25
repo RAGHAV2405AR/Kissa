@@ -144,3 +144,18 @@ html[lang="hi"] .hero h1 { font-size: clamp(44px, 7vw, 100px); line-height: 1.06
 .secondary-action { background: transparent; border: 1px solid var(--text); color: var(--text); border-radius: 40px; padding: 10px 18px; min-height: 44px; }
 .clip-note { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .recording-state.live .record-dot { animation: none; } }
+
+.story-flow { margin-top: 45px; }
+.story-flow h2 { font: 800 36px/1.1 var(--display); margin-top: 32px; }
+.followup-question + .followup-question { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 20px; }
+.followup-question audio { width: 100%; max-width: 450px; display: block; margin: 12px 0; }
+.storyboard-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.storyboard-panel { margin: 0; min-width: 0; }
+.storyboard-panel h3 { margin-top: 0; }
+.storyboard-title label, .storyboard-panel label { display: block; font-weight: 700; margin: 12px 0; }
+.storyboard-title input, .storyboard-title textarea, .storyboard-panel select, .storyboard-panel textarea {
+  width: 100%; display: block; background: var(--bg); color: var(--text); font: inherit; font-weight: 400;
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 5px;
+}
+.storyboard-panel textarea, .storyboard-title textarea { resize: vertical; }
+@media(max-width:600px) { .storyboard-grid { grid-template-columns: 1fr; } }

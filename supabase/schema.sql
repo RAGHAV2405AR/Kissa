@@ -26,3 +26,24 @@ create table if not exists clips (
   unique(story_id, position)
 );
 alter table clips enable row level security;
+
+create table if not exists followups (
+  id uuid primary key default gen_random_uuid(),
+  story_id uuid not null references stories(id) on delete cascade,
+  position integer not null check (position >= 0 and position < 3),
+  question text not null,
+  language text not null check (language in ('en','hi')),
+  start_position integer not null,
+  status text not null check (status in ('pending','answered','skipped')),
+  audio_path text,
+  unique(story_id, position)
+);
+create table if not exists storyboards (
+  story_id uuid primary key references stories(id) on delete cascade,
+  revision text not null,
+  proposal jsonb not null,
+  approved boolean not null default false,
+  next_date date
+);
+alter table followups enable row level security;
+alter table storyboards enable row level security;

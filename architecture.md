@@ -94,7 +94,12 @@ browser until the server confirms it.
 | `PATCH /api/stories/:id/clips/:clip_id` | Save edited transcript without changing raw text |
 | `GET /api/stories/:id/clips/:clip_id/audio` | Play a private original audio clip |
 | `POST /api/stories/:id/followup` | Next question + its audio |
+| `GET /api/stories/:id/followups` | Restore questions and their answer/skip status |
+| `POST /api/stories/:id/followups/:question_id/voice` | Synthesize and cache Bulbul WAV |
+| `GET /api/stories/:id/followups/:question_id/voice` | Private generated question playback |
+| `PATCH /api/stories/:id/followups/:question_id` | Mark answered or skipped |
 | `POST /api/stories/:id/storyboard` | Propose panels for current transcript revision |
+| `GET /api/stories/:id/storyboard` | Restore the storyboard if transcript revision still matches |
 | `PATCH /api/panels/:id` | Edit panel or approve suggested text |
 | `POST /api/stories/:id/approve` | Validate and approve the complete storyboard revision |
 | `PATCH /api/stories/:id/next-conversation` | Save next prompt and optional date |
@@ -103,6 +108,17 @@ browser until the server confirms it.
 | `POST /api/stories/:id/characters` | Photo to character sheet |
 | `POST /api/panels/:id/image` | Draw one panel |
 | `DELETE /api/stories/:id` | Remove rows and files |
+
+Part 3 stores follow-up questions, their recording start position and status,
+and privately cached question audio in local SQLite. Existing clip recording
+handles answers; a question is answered only when a later clip has a saved,
+nonempty transcript. A maximum of three questions is enforced. The model
+output uses SDK structured JSON with Pydantic validation. Storyboards store
+a hash of the effective transcript and server-derived Unicode caption offsets;
+changing the transcript makes the previous storyboard unavailable until
+regenerated. Explicit approval saves the next question and optional date.
+Generated speech is only used for questions; the keepsake retains original
+recorded audio. Hosted table definitions are prepared in the Supabase schema.
 
 ## Library and Monthly Book
 

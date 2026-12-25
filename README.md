@@ -18,8 +18,8 @@ Some of our best memories live in conversations: college days, road trips, spont
 
 ## Powered by Sarvam AI
 
-Kissa integrates Saaras V4 in its recording workflow and plans to add two more
-Sarvam AI models for conversational assistance and spoken prompts.
+Kissa integrates Saaras V4 in its recording workflow, Sarvam 105B for
+conversational assistance and storyboards, and Bulbul for spoken prompts.
 
 ### 1. Saaras V4 — Speech-to-text
 
@@ -35,7 +35,7 @@ Sarvam AI models for conversational assistance and spoken prompts.
 
 **Model ID:** `sarvam-105b`
 
-**Status:** Planned for Part 3.
+**Status:** Implemented in Part 3 and verified with live synthetic-data requests.
 
 - Understand the storyteller's approved transcript and ask relevant follow-up questions about people, places, events and emotions.
 - Identify meaningful moments and propose a structured storyboard of four to six comic panels.
@@ -48,7 +48,7 @@ Kissa will validate caption references against the approved transcript and requi
 
 **Model ID:** `bulbul:v4-flash`
 
-**Status:** Planned for Part 3.
+**Status:** Implemented in Part 3 and verified with live English and Hindi speech.
 
 - Read personalized follow-up questions aloud in the storyteller's language.
 - Support a conversational, voice-first experience that makes it easier to continue sharing a memory.
