@@ -52,6 +52,23 @@ audio persistence, allowing a saved clip to be retried without re-upload.
 Use the ignored backend/.env file for SARVAM_API_KEY and the optional
 SARVAM_STT_MODEL. No key is needed to record or edit saved audio locally.
 
+One start/stop session receives a stable recording ID shared by its internal
+Saaras clips. The UI exposes one audio player and one combined transcript per
+recording. The backend concatenates ordered WAV frames and joins clip text;
+whole-recording edits are stored separately and preserved across reloads and
+later transcription. Legacy clips lacking a recording ID are grouped within
+their existing memory/follow-up boundaries because the old session boundaries
+were not stored. Storyboard caption references use the logical recording ID
+and offsets in its effective saved transcript.
+
+The visible recorder shows a progressive live transcript as each Saaras
+chunk is transcribed. To improve update latency, chunks close after a pause
+from four seconds onward or at approximately ten seconds of continuous speech.
+This uses the existing single REST transcription pipeline and makes no
+duplicate streaming requests. Follow-up answers use the shared recorder
+inside the question card, with their saved transcript and audio displayed
+there. Only one microphone capture can be active.
+
 Sarvam's synchronous STT accepts at most 30 seconds per request.
 The browser records 16 kHz mono and cuts at a pause after 8s, with
 a hard cut at 28s. Each clip is a WAV file, uploaded and
@@ -74,7 +91,7 @@ browser until the server confirms it.
 
 ## Data Model
 
-- `stories`: id, share_token, title, language, template_id (optional), consent_at, created_at, transcript_revision, approved_revision, next_question, next_conversation_date, published_at
+- `stories`: id, share_token, title, language, template_id (optional), consent_at, created_at, transcript_revision, approved_revision, published_at
 - `clips`: id, story_id, position, kind (memory|answer), question,
   audio_path, transcript_raw, transcript_edited, duration_ms, status
 - `characters`: id, story_id, name, description, photo_path,
@@ -93,23 +110,69 @@ browser until the server confirms it.
 | `POST /api/stories/:id/clips/:clip_id/transcribe` | Transcribe already saved audio |
 | `PATCH /api/stories/:id/clips/:clip_id` | Save edited transcript without changing raw text |
 | `GET /api/stories/:id/clips/:clip_id/audio` | Play a private original audio clip |
+| `GET /api/stories/:id/recordings/:recording_id/audio` | Play the complete recording as one WAV |
+| `PATCH /api/stories/:id/recordings/:recording_id` | Persist the complete edited transcript |
 | `POST /api/stories/:id/followup` | Next question + its audio |
+| `GET /api/stories/:id/followups` | Restore questions and their answer/skip status |
+| `POST /api/stories/:id/followups/:question_id/voice` | Synthesize and cache Bulbul WAV |
+| `GET /api/stories/:id/followups/:question_id/voice` | Private generated question playback |
+| `PATCH /api/stories/:id/followups/:question_id` | Mark answered or skipped |
 | `POST /api/stories/:id/storyboard` | Propose panels for current transcript revision |
+| `GET /api/stories/:id/storyboard` | Restore the storyboard if transcript revision still matches |
 | `PATCH /api/panels/:id` | Edit panel or approve suggested text |
 | `POST /api/stories/:id/approve` | Validate and approve the complete storyboard revision |
-| `PATCH /api/stories/:id/next-conversation` | Save next prompt and optional date |
 | `POST /api/stories/:id/publish` | Explicitly enable read-only listening link |
 | `GET /api/listen/:token` | Return published content and signed audio URLs |
 | `POST /api/stories/:id/characters` | Photo to character sheet |
 | `POST /api/panels/:id/image` | Draw one panel |
 | `DELETE /api/stories/:id` | Remove rows and files |
 
+Part 3 stores follow-up questions, their recording start position and status,
+and privately cached question audio in local SQLite. Existing clip recording
+handles answers; a question is answered only when a later clip has a saved,
+nonempty transcript. A maximum of three questions is enforced. The model
+output uses SDK structured JSON with Pydantic validation. Storyboards store
+a hash of the effective transcript and server-derived Unicode caption offsets;
+changing the transcript makes the previous storyboard unavailable until
+regenerated. The final story action validates the current revision and
+opens `/comic/:storyId`, the dedicated comic-book studio. This route reads
+the approved story and displays its title, caption and single centered
+comic-page preview. Artwork and listening QR generation are the Part 4 tasks.
+Generated speech is only used for questions; the keepsake retains original
+recorded audio. Hosted table definitions are prepared in the Supabase schema.
+
+The conversation language is determined from the latest meaningful
+transcript, independent of the interface switch. Sarvam 105B returns a
+validated en, hi or hinglish label alongside the question. Bulbul selects
+the corresponding English, Hindi or Hindi-English conversational voice.
+Roman-script Hindi and mixed Hindi/English input are supported.
+If a follow-up model response fails validation or is unavailable, a
+language-matched question grounded in the latest transcript excerpt is
+available and explicitly labeled as a fallback. Bulbul voice generation
+can still be requested for that question. No extra automatic paid call is made.
+
+Storyboard generation selects exact, ordered transcript spans before the
+model request. Sarvam 105B supplies illustration notes indexed by excerpt
+ID plus the title. The backend assembles captions directly
+from those spans and verifies their offsets. Each story has exactly one
+illustrated panel, with one representative source excerpt selected by
+Sarvam 105B. Prior multi-panel drafts are reduced to one existing grounded
+panel and require fresh approval. The full transcript and original voice
+remain available in the story.
+An invalid or unavailable provider response produces an explicitly labeled
+editable starter draft with verified captions; no automatic extra paid
+request is made.
+
 ## Library and Monthly Book
 
 - `collections`: id, recovery_token_hash. `stories` gains collection_id,
   event_year, event_age, order_override, ui_lang
 - `books`: id, collection_id, month, story_ids (ordered)
-- `GET /api/stories` lists the collection's stories
+- `GET /api/stories` lists the collection's stories with their current valid
+  storyboard title and approval status. The library displays approved
+  comic covers and keeps unfinished drafts separately. Transcript changes
+  move an invalidated comic back to drafts. No generation is called when
+  loading the library.
 - `POST /api/books` builds a book from existing panels, so no new
   images are drawn
 - The collection owner keeps a private recovery link so stories survive a lost cookie

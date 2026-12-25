@@ -1,6 +1,6 @@
 import { encodeWav } from './wav';
 
-/** Capture mono PCM, cutting at quiet pauses or at 28 seconds. */
+/** Capture mono PCM in short chunks for progressive transcription. */
 export async function startCapture(onClip) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } });
   const context = new AudioContext();
@@ -29,7 +29,7 @@ export async function startCapture(onClip) {
       const energy = Math.sqrt(block.reduce((sum, value) => sum + value * value, 0) / block.length);
       quiet = energy < 0.015 ? quiet + block.length : 0;
       const seconds = samples / context.sampleRate;
-      if (seconds >= 27.5 || (seconds >= 8 && quiet >= context.sampleRate * 0.55)) emit();
+      if (seconds >= 10 || (seconds >= 4 && quiet >= context.sampleRate * 0.45)) emit();
     };
     source.connect(node);
     node.connect(context.destination);

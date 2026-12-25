@@ -71,19 +71,36 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
   - GitHub: https://github.com/RAGHAV2405AR
   - LinkedIn: https://www.linkedin.com/in/raghav-bhardwaj-a89013318
   - X: https://x.com/RAGHAVB24
-- My memories remains the private library of saved memories.
+- My memories is a private digital comic library, with each approved story
+  shown as a book-cover card using its AI-generated, editable title.
+  Cards open the comic studio. Unfinished recordings remain available
+  in a separate collapsed Drafts section with a continue action.
 - Hindi / English switch in every app header
 - Order: tell, stop, questions, approve, book
 - One task per screen, one main button, reachable by thumb.
   Consent and recording state are always visible; controls are at least
   44px high. Provide keyboard focus and accessible status announcements.
 - Record screen: selected recall prompt, recording status and timer,
-  start/stop action, upload progress and editable clip transcripts below.
-  Each saved clip offers private audio playback and transcription retry.
-- Storyboard: vertical list of panel cards, edit in place
-- Print: A4 portrait, one book page per sheet: cover, two story pages
-  of 2-3 panels with varied sizes, back page with QR. 3px ink
-  borders. Print CSS hides all app controls.
+  start/stop action, upload progress and one editable transcript with one
+  private audio player per start/stop recording. Technical transcription
+  chunks remain internal. Save transcript is an explicit action with
+  visible success feedback; retry missing transcription within that recording.
+- Follow-up section: show up to three personalized questions, cached voice
+  playback, inline answer start/stop recorder, live transcript and answer/skip
+  controls. Display each answer's one audio player and editable transcript
+  within its question card. Subtle orange line rings decorate the cream
+  recording-page background without overlapping content.
+- Storyboard review: display one illustration for the entire story with caption, referenced recording
+  text and editable scene notes. End with "Bring your memory into your hands",
+  which validates and saves approval and opens the dedicated comic-book studio.
+  If AI notes
+  are unavailable, explain the editable starter draft. Resume unapproved
+  storyboards directly in review mode.
+- Comic studio: dedicated page with a centered comic-page preview, title,
+  one approved caption and illustration area.
+  Display pending artwork and QR placeholders until generation is implemented.
+- Print: one A4 portrait keepsake per story with title, illustration,
+  caption and QR. Print CSS hides all app controls.
 
 ## Copy
 

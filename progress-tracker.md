@@ -1,10 +1,10 @@
 # Progress Tracker
 
 ## Current Phase
-- Part 2 implementation and local verification complete; extended real-phone recording and hosted deployment remain pending.
+- Part 3 implementation and final local review complete on feature/part-3-ai-storyboard. Live integrations verified; extended real-phone testing and hosted deployment remain pending.
 
 ## Current Goal
-- Validate Part 2 with a 5–10 minute real-phone Hindi/Hinglish recording.
+- Validate the personalized question to approved storyboard experience on a real friend and family story.
 
 ## Completed
 - Context audit: clarified recurring conversation, consent, publication, retries, and submission deadline.
@@ -61,11 +61,59 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 
 ### Part 3 — Dec 27: AI conversation and approved storyboard
 
-- [ ] Use Sarvam 105B to ask up to three context-aware follow-ups;
+- [x] Use Sarvam 105B to ask up to three context-aware follow-ups;
       Bulbul reads them aloud and recorded answers join the transcript.
-- [ ] Generate 4–6 panel storyboard, validate exact caption sources,
+- [x] Generate a single-panel storyboard, validate exact caption sources,
       enable editing and explicit approval.
-- [ ] Save a suggested next conversation prompt and optional date.
+- [x] Replace the next conversation section with the dedicated comic-book
+      creation screen. The final "Bring your memory into your hands" action
+      validates and saves the story, then opens the comic studio.
+- [x] Inline follow-up answer recording, timer and progressive Saaras
+      transcript preview. One saved recording/transcript stays inside its
+      question card. Added orange-and-cream background rings. Production
+      build passed; speaking into the real microphone remains a manual check.
+- [x] Digital comic library uses distinct storyboard titles and cover cards.
+      Approved comics open the comic studio; unfinished drafts remain
+      available separately. Verified private ownership and stale approval
+      invalidation, plus observed a real inline answer upload/transcription
+      and approval in the local application.
+- [x] Verify live 105B question generation and structured storyboard output;
+      Bulbul returned valid WAV for English and Hindi questions.
+- [x] Regression: question and voice cache, ownership, answer and skip,
+      three-question cap, exact caption check, approval and date restoration,
+      and transcript revision invalidation passed with synthetic fixtures.
+- [x] Fixed recording presentation: one merged audio player and one editable
+      transcript per start/stop session, whole-recording save and confirmation.
+      Synthetic two-chunk regression passed; current browser recording showed
+      exactly one player and transcript and successful Save transcript.
+- [x] Language matching: detect the storyteller's English, Hindi or Hinglish
+      from the latest saved transcript instead of the interface language.
+      Live tests passed for English, native-script Hindi, mixed-script Hinglish,
+      Roman Hindi and Roman Hinglish; mixed-language Bulbul WAV verified.
+- [x] Storyboard fix: exact caption excerpts selected before Sarvam 105B
+      generates scene descriptions. Short memories and invalid provider
+      responses produce an editable verified draft. Full synthetic API flow
+      passed with live Hinglish question/Bulbul, answer and skip, three-question
+      cap, English and Hinglish storyboards, approval, date restoration,
+      caption rejection and revision invalidation. Verified current real
+      memory's Create storyboard button generated five Sarvam panels with
+      approval available; left the real storyboard for the storyteller to approve.
+- [x] Revised per user feedback: exactly one panel per story, one representative
+      caption, one approval step. Previous multi-panel drafts reduce to one
+      grounded panel and need renewed review. Part 4 will render one illustration
+      on a printable page with QR code.
+- [x] Final review: added fallback for malformed or unavailable follow-up
+      generation, preserving the conversation flow and showing the fallback
+      status. Regression tests in backend/tests cover grouped recordings,
+      language/voice, answer and skip, three-question limit, single-panel
+      exact-caption approval, private comic-library access, draft naming,
+      provider failures and stale transcript revision handling. Both tests
+      and the production frontend build passed.
+- [x] Pushed Part 3 to `feature/part-3-ai-storyboard` and verified remote
+      commit `064083c`. Audited all ten outgoing commits (107 unique blobs);
+      no actual environment file, API key, recording or local database found.
+      Remote main remains at the merged Part 2 baseline `93aa02d`.
+- [ ] Real friend and family end-to-end review and extended recording test.
 - Check: both friend and family examples generate relevant follow-ups;
   invalid captions are rejected and transcript edits invalidate approval.
 - Suggested commit: `feat: add AI follow-ups and verified storyboards`
@@ -110,10 +158,10 @@ judged review. Official FAQ states 1,000 hackathon credits.
 0. Monthly book, then the language switch
 1. Follow-ups become 2 fixed questions, still spoken by Bulbul
 2. Photos become text descriptions of each character
-3. Six panels become four; if image generation fails, ship the text-and-photo keepsake
+3. If image generation fails, ship the text-and-photo keepsake
 
 Never cut: the teller's real voice, approved captions, the printed page,
-explicit sharing consent and the next conversation prompt.
+  explicit sharing consent and the approved comic-book preview.
 
 ## Open Questions
 - Is a non-Sarvam image model allowed?

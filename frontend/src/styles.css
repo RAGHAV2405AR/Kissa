@@ -144,3 +144,75 @@ html[lang="hi"] .hero h1 { font-size: clamp(44px, 7vw, 100px); line-height: 1.06
 .secondary-action { background: transparent; border: 1px solid var(--text); color: var(--text); border-radius: 40px; padding: 10px 18px; min-height: 44px; }
 .clip-note { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .recording-state.live .record-dot { animation: none; } }
+
+.story-flow { margin-top: 45px; }
+.story-flow h2 { font: 800 36px/1.1 var(--display); margin-top: 32px; }
+.followup-question + .followup-question { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 20px; }
+.followup-question audio { width: 100%; max-width: 450px; display: block; margin: 12px 0; }
+.storyboard-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.storyboard-panel { margin: 0; min-width: 0; }
+.storyboard-panel h3 { margin-top: 0; }
+.storyboard-title label, .storyboard-panel label { display: block; font-weight: 700; margin: 12px 0; }
+.storyboard-title input, .storyboard-title textarea, .storyboard-panel select, .storyboard-panel textarea {
+  width: 100%; display: block; background: var(--bg); color: var(--text); font: inherit; font-weight: 400;
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 5px;
+}
+.storyboard-panel textarea, .storyboard-title textarea { resize: vertical; }
+@media(max-width:600px) { .storyboard-grid { grid-template-columns: 1fr; } }
+
+.comic-studio { max-width: 1220px; padding: 24px clamp(20px, 4vw, 48px) 66px; margin: 0 auto; }
+.comic-studio > h1 { font: 900 clamp(52px, 7vw, 84px)/.95 var(--display); text-transform: uppercase; color: var(--accent); margin: 24px 0 35px; }
+.comic-workspace { max-width: 690px; margin: 0 auto; }
+.comic-paper { min-width: 0; background: var(--surface); border: 2px solid var(--text); border-left: 12px solid var(--accent); padding: clamp(17px, 3vw, 32px); box-shadow: 8px 8px 0 var(--border); }
+.comic-paper-top, .comic-paper-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 15px; font-weight: 700; }
+.comic-paper-top { border-bottom: 1px solid var(--text); padding-bottom: 10px; }
+.comic-paper-top span:first-child { color: var(--accent); font: 800 28px/1 var(--display); }
+.comic-paper h2 { font: 900 clamp(36px, 4vw, 58px)/1.08 var(--display); margin: 20px 0; overflow-wrap: anywhere; }
+.comic-art-placeholder { aspect-ratio: 4/3; border: 2px solid var(--text); background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 22px; }
+.comic-art-placeholder p { max-width: 260px; color: var(--muted); margin: 10px 0 0; font-size: 17px; line-height: 1.4; }
+.comic-art-symbol { font-size: 62px; line-height: 1; color: var(--accent); margin-bottom: 14px; }
+.comic-paper blockquote { font-size: 23px; font-weight: 600; margin: 24px 0; padding-left: 13px; border-left: 4px solid var(--accent); overflow-wrap: anywhere; }
+.comic-paper-footer { border-top: 1px solid var(--text); padding-top: 12px; color: var(--muted); }
+
+body:has(.recording-page) {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 0% 26%, transparent 0 145px, color-mix(in srgb, var(--accent) 22%, var(--bg)) 146px 149px, transparent 150px),
+    radial-gradient(circle at 6% 32%, transparent 0 78px, color-mix(in srgb, var(--accent) 22%, var(--bg)) 79px 82px, transparent 83px),
+    radial-gradient(circle at 100% 63%, transparent 0 172px, color-mix(in srgb, var(--accent) 17%, var(--bg)) 173px 176px, transparent 177px),
+    radial-gradient(circle at 95% 70%, transparent 0 82px, color-mix(in srgb, var(--accent) 17%, var(--bg)) 83px 86px, transparent 87px);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+.inline-recorder { margin: 18px 0; padding: 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
+.inline-recorder .recording-clock { font-size: 45px; margin: 6px 0 13px; }
+.live-transcript { margin-top: 20px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); text-align: left; }
+.live-transcript strong { color: var(--text); }
+.live-transcript p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 7px 0 0; }
+.live-transcript small { color: var(--muted); display: block; margin-top: 8px; }
+@media (max-width:680px) {
+  body:has(.recording-page) {
+    background-image: radial-gradient(circle at 0% 20%, transparent 0 70px, color-mix(in srgb, var(--accent) 13%, var(--bg)) 71px 73px, transparent 74px),
+                      radial-gradient(circle at 100% 73%, transparent 0 85px, color-mix(in srgb, var(--accent) 13%, var(--bg)) 86px 88px, transparent 89px);
+  }
+}
+
+.memory-library { max-width: 1180px; }
+.comic-library-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; }
+.library-book { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.library-book-cover { background: var(--accent); color: var(--text); min-height: 240px; aspect-ratio: 4/5; border: 2px solid var(--text); border-left: 9px solid var(--text); padding: 20px; box-shadow: 5px 5px 0 var(--border); display: flex; flex-direction: column; justify-content: space-between; overflow-wrap: anywhere; }
+.library-book:hover .library-book-cover { box-shadow: 8px 8px 0 var(--border); }
+.library-book-brand { font: 900 30px/1 var(--display); }
+.library-book-cover h2 { font: 900 clamp(34px, 4vw, 55px)/.98 var(--display); margin: 20px 0; }
+.library-book-mark { font-size: 45px; align-self: flex-end; line-height: 1; }
+.library-book-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 17px; }
+.library-book-meta span, .draft-row p { color: var(--muted); }
+.memory-drafts { border-top: 1px solid var(--border); margin-top: 42px; padding-top: 16px; }
+.memory-drafts summary { font-weight: 700; cursor: pointer; padding: 12px 0; }
+.draft-list { margin: 8px 0; }
+.draft-row { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 15px 0; border-bottom: 1px solid var(--border); }
+.draft-row h3 { font: 700 25px/1.1 var(--display); margin: 0 0 5px; overflow-wrap: anywhere; }
+.draft-row p { font-size: 16px; margin: 0; }
+.draft-row .secondary-action { flex-shrink: 0; text-align: center; }
+@media(max-width:850px) { .comic-library-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width:480px) { .comic-library-grid { grid-template-columns: 1fr; } .library-book { max-width: 330px; width: 100%; margin: auto; } .draft-row { align-items: flex-start; flex-direction: column; } }
