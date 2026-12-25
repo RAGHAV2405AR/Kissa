@@ -15,6 +15,7 @@ def transcribe(audio: bytes) -> str:
         model=os.getenv("SARVAM_STT_MODEL", "saaras:v4"),
         mode="verbatim",
         language_code="unknown",
+        request_options={"max_retries": 0},
     )
     logger.info("Saaras transcription succeeded; request_id=%s", response.request_id)
     return response.transcript

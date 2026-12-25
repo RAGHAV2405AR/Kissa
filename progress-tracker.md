@@ -20,6 +20,7 @@
 - Live Saaras V4 API succeeded using the Python SDK and synthetic spoken audio. Kissa's own upload, live transcription and reload endpoints also returned the expected transcript. The credential is configured in ignored backend/.env; real-phone recording remains pending.
 - Five-minute synthetic regression: 12 clips / 300 seconds persisted, idempotent uploads, private access, oversized clip rejection, failed-transcription recovery, raw/edit preservation and reload verified. No personal audio or transcript exported for these checks.
 - Added provider request-ID logging and first-call output for dashboard usage reconciliation. Live request confirmed; dashboard billing/usage attribution remains unverified. User reported 1,100 available credits.
+- Part 2 pre-push review: production build and five-minute synthetic regression passed again without live provider calls. SDK automatic retries disabled to avoid repeat provider charges; manual transcription retries remain available. Enhanced secret check to recognize Sarvam's key format. Work is on `feature/part-2-voice`; remote `main` remains the Part 1 baseline.
 - Part 1 local React/FastAPI build verified; draft creation and Hindi switch tested in the browser. Supabase schema supplied; local SQLite and an opaque HttpOnly collection cookie are used until hosted configuration is available. GitHub origin is configured and the Part 1 code has been pushed. Hosting credentials and art consistency experiment remain pending.
 
 ## Daily Build Plan
