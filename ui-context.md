@@ -78,11 +78,13 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
   Consent and recording state are always visible; controls are at least
   44px high. Provide keyboard focus and accessible status announcements.
 - Record screen: selected recall prompt, recording status and timer,
-  start/stop action, upload progress and editable clip transcripts below.
-  Each saved clip offers private audio playback and transcription retry.
+  start/stop action, upload progress and one editable transcript with one
+  private audio player per start/stop recording. Technical transcription
+  chunks remain internal. Save transcript is an explicit action with
+  visible success feedback; retry missing transcription within that recording.
 - Follow-up section: show up to three personalized questions, cached voice
   playback, answer recording guidance and answer/skip controls.
-- Storyboard review: display 4–6 panels with caption, referenced clip
+- Storyboard review: display 4–6 panels with caption, referenced recording
   text and editable scene notes. Include next conversation question and date;
   offer one explicit approve action and a saved approval state.
 - Storyboard: vertical list of panel cards, edit in place

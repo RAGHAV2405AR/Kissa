@@ -5,19 +5,19 @@ const copy = {
   en: {
     followups: 'Tell me a little more', ask: 'Ask a follow-up', answer: 'Finish answer', skip: 'Skip question',
     listen: 'Generate spoken question', replay: 'Listen to the question', generate: 'Create storyboard',
-    title: 'Your storyboard', caption: 'Exact transcript excerpt', source: 'Source clip', scene: 'Illustration notes',
+    title: 'Your storyboard', caption: 'Exact transcript excerpt', source: 'Source recording', scene: 'Illustration notes',
     approve: 'Approve storyboard', approved: 'Storyboard approved. Your comic is ready for the illustration step.',
     next: 'Next conversation', date: 'Optional date', question: 'Question', wait: 'Working…',
     review: 'Review every panel. Captions must be exact excerpts from the saved transcript.',
     prompt: 'Record your answer using the recording controls above, or skip the question.',
     unavailable: 'Could not complete this action. Check your transcript and try again.',
-    ready: 'Record a memory and save all clip transcripts to begin.',
+    ready: 'Record a memory and save the transcript to begin.',
     edit: 'Edit storyboard', panel: 'Panel', titleLabel: 'Book title', answered: 'Answered', skipped: 'Skipped',
   },
   hi: {
     followups: 'कुछ और बताइए', ask: 'अगला सवाल पूछें', answer: 'जवाब पूरा करें', skip: 'सवाल छोड़ें',
     listen: 'सवाल की आवाज़ बनाएँ', replay: 'सवाल सुनें', generate: 'स्टोरीबोर्ड बनाएँ',
-    title: 'आपका स्टोरीबोर्ड', caption: 'लिखित बातचीत का सटीक हिस्सा', source: 'मूल हिस्सा', scene: 'चित्र का विवरण',
+    title: 'आपका स्टोरीबोर्ड', caption: 'लिखित बातचीत का सटीक हिस्सा', source: 'मूल रिकॉर्डिंग', scene: 'चित्र का विवरण',
     approve: 'स्टोरीबोर्ड मंज़ूर करें', approved: 'स्टोरीबोर्ड मंज़ूर है। आपकी कॉमिक चित्र बनाने के लिए तैयार है।',
     next: 'अगली बातचीत', date: 'वैकल्पिक तारीख़', question: 'सवाल', wait: 'कृपया रुकें…',
     review: 'हर पैनल जाँचें। कैप्शन सहेजी गई बातचीत के सटीक हिस्से होने चाहिए।',
@@ -133,7 +133,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled }) {
         {board.panels.map((panel, index) => <article className="panel storyboard-panel" key={index}>
           <h3>{text.panel} {index + 1}</h3>
           <label>{text.source}<select disabled={!editing || locked} value={panel.clip_id} onChange={event => updatePanel(index, 'clip_id', event.target.value)}>
-            {clips.map(clip => <option key={clip.id} value={clip.id}>{text.source} {clip.position + 1}</option>)}
+            {clips.map((clip, index) => <option key={clip.id} value={clip.id}>{text.source} {index + 1}</option>)}
           </select></label>
           {editing && <p className="clip-note">{(() => {
             const source = clips.find(clip => clip.id === panel.clip_id);

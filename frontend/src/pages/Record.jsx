@@ -11,8 +11,8 @@ const words = {
     title: 'Tell your story', record: 'Start recording', stop: 'Stop recording',
     recording: 'Recording…', saving: 'Saving audio…', ready: 'Ready to record',
     saved: 'Audio saved', empty: 'Your transcript will appear here as you speak.',
-    edit: 'Save transcript', retry: 'Retry transcription', retryUploads: 'Retry pending uploads',
-    transcript: 'Your transcript', clip: 'Clip', back: 'My memories', loading: 'Loading…',
+    edit: 'Save transcript', savedTranscript: 'Transcript saved successfully.', retry: 'Retry transcription', retryUploads: 'Retry pending uploads',
+    transcript: 'Your transcript', clip: 'Recording', back: 'My memories', loading: 'Loading…',
     error: 'Something went wrong. Please retry.', mic: 'Microphone unavailable. Allow microphone access and try again.',
     pending: 'Audio saved on this device. Retry to upload it.', unavailable: 'Audio saved. Transcription is unavailable; retry when connected.',
     startHint: 'Speak naturally in Hindi or Hinglish. You can stop whenever you like.',
@@ -22,8 +22,8 @@ const words = {
     title: 'अपनी कहानी सुनाएँ', record: 'रिकॉर्डिंग शुरू करें', stop: 'रिकॉर्डिंग रोकें',
     recording: 'रिकॉर्डिंग हो रही है…', saving: 'ऑडियो सहेजा जा रहा है…', ready: 'रिकॉर्ड करने के लिए तैयार',
     saved: 'ऑडियो सहेजा गया', empty: 'बोलते समय आपकी बातचीत यहाँ दिखाई देगी।',
-    edit: 'लिखित बातचीत सहेजें', retry: 'फिर लिखित रूप में बदलें', retryUploads: 'बाकी ऑडियो फिर भेजें',
-    transcript: 'आपकी लिखित बातचीत', clip: 'हिस्सा', back: 'मेरी यादें', loading: 'लोड हो रहा है…',
+    edit: 'लिखित बातचीत सहेजें', savedTranscript: 'लिखित बातचीत सहेज ली गई।', retry: 'फिर लिखित रूप में बदलें', retryUploads: 'बाकी ऑडियो फिर भेजें',
+    transcript: 'आपकी लिखित बातचीत', clip: 'रिकॉर्डिंग', back: 'मेरी यादें', loading: 'लोड हो रहा है…',
     error: 'कुछ गलत हुआ। फिर प्रयास करें।', mic: 'माइक्रोफ़ोन उपलब्ध नहीं है। अनुमति देकर फिर प्रयास करें।',
     pending: 'ऑडियो इस डिवाइस पर सहेजा गया है। फिर भेजने की कोशिश करें।', unavailable: 'ऑडियो सहेजा गया है। लिखित रूप उपलब्ध नहीं है। फिर कोशिश करें।',
     startHint: 'हिंदी या हिंग्लिश में स्वाभाविक ढंग से बोलें। जब चाहें रुक सकते हैं।',
@@ -31,39 +31,49 @@ const words = {
   },
 };
 
-function ClipEditor({ clip, storyId, text, onUpdate }) {
-  const [value, setValue] = useState(clip.transcript_edited ?? clip.transcript_raw ?? '');
+function RecordingEditor({ clip, number, storyId, text, onUpdate, onRefresh, disabled }) {
+  const sourceText = clip.transcript_edited ?? clip.transcript_raw ?? clip.partial_transcript ?? '';
+  const [value, setValue] = useState(sourceText);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
-    if (!dirty) setValue(clip.transcript_edited ?? clip.transcript_raw ?? '');
-  }, [clip.transcript_edited, clip.transcript_raw, dirty]);
+    if (!dirty) setValue(sourceText);
+  }, [sourceText, dirty]);
 
   async function action(transcription) {
-    setBusy(true); setError(false);
+    setBusy(true); setError(''); setSaved(false);
     try {
-      const path = '/stories/' + storyId + '/clips/' + clip.id;
-      const result = await request(path + (transcription ? '/transcribe' : ''), {
-        method: transcription ? 'POST' : 'PATCH',
-        ...(transcription ? {} : { body: JSON.stringify({ transcript: value }) }),
-      });
-      onUpdate(result);
-      if (!transcription) setDirty(false);
-    } catch { setError(true); }
+      const path = '/stories/' + storyId;
+      if (transcription) {
+        for (const id of clip.pending_clips) {
+          await request(path + '/clips/' + id + '/transcribe', { method: 'POST' });
+        }
+        await onRefresh();
+      } else {
+        const result = await request(path + '/recordings/' + clip.id, {
+          method: 'PATCH', body: JSON.stringify({ transcript: value }),
+        });
+        onUpdate(result);
+        setDirty(false);
+        setSaved(true);
+      }
+    } catch (failure) { setError(failure.message || text.error); }
     finally { setBusy(false); }
   }
   return <article className="panel clip-editor">
-    <h3>{text.clip} {clip.position + 1}</h3>
-    <audio controls preload="none" src={'/api/stories/' + storyId + '/clips/' + clip.id + '/audio'}/>
-    {clip.transcript_raw === null && <p className="clip-note">{text.unavailable}</p>}
-    <textarea aria-label={text.clip + ' ' + (clip.position + 1)} value={value} disabled={busy}
-      onChange={event => { setValue(event.target.value); setDirty(true); }} rows={4}/>
+    <h3>{text.clip} {number}</h3>
+    <audio controls preload="none" src={'/api/stories/' + storyId + '/recordings/' + clip.id + '/audio?parts=' + clip.clip_ids.length}/>
+    {clip.pending_clips.length > 0 && <p className="clip-note">{text.unavailable}</p>}
+    <textarea aria-label={text.clip + ' ' + number + ' transcript'} value={value} disabled={busy || disabled}
+      onChange={event => { setValue(event.target.value); setDirty(true); setSaved(false); }} rows={4}/>
     <div className="clip-actions">
-      <button className="primary" disabled={busy || !dirty} onClick={() => action(false)}>{text.edit}</button>
-      {clip.transcript_raw === null && <button className="secondary-action" disabled={busy} onClick={() => action(true)}>{text.retry}</button>}
+      <button className="primary" disabled={busy || disabled} onClick={() => action(false)}>{text.edit}</button>
+      {clip.pending_clips.length > 0 && <button className="secondary-action" disabled={busy || disabled} onClick={() => action(true)}>{text.retry}</button>}
     </div>
-    {error && <p role="alert">{text.error}</p>}
+    {saved && <p role="status" className="notice">{text.savedTranscript}</p>}
+    {error && <p role="alert">{error}</p>}
   </article>;
 }
 
@@ -89,13 +99,18 @@ export default function Record({ lang }) {
     setClips(current => [...current.filter(item => item.id !== clip.id), clip].sort((a, b) => a.position - b.position));
   }
 
+  async function refreshRecordings() {
+    const data = await request('/stories/' + storyId);
+    if (mounted.current) setClips(data.recordings);
+  }
+
   async function deliver(clip) {
     const path = '/stories/' + storyId + '/clips/' + clip.id;
     try {
       let result;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          result = await request(path + '?position=' + clip.position, {
+          result = await request(path + '?position=' + clip.position + (clip.recordingId ? '&recording_id=' + clip.recordingId : ''), {
             method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: clip.audio,
           });
           break;
@@ -103,9 +118,9 @@ export default function Record({ lang }) {
       }
       await removePending(clip.id);
       failedStorage.current.delete(clip.id);
-      update(result);
       setQueued(count => Math.max(0, count - 1));
-      try { update(await request(path + '/transcribe', { method: 'POST' })); }
+      await refreshRecordings();
+      try { await request(path + '/transcribe', { method: 'POST' }); await refreshRecordings(); }
       catch { /* The saved clip exposes its own retry control. */ }
     } catch { if (mounted.current) setError('pending'); }
   }
@@ -138,7 +153,7 @@ export default function Record({ lang }) {
         const data = await request('/stories/' + storyId);
         const pending = await pendingFor(storyId);
         if (!mounted.current) return;
-        setStory(data); setClips(data.clips);
+        setStory(data); setClips(data.recordings);
         position.current = Math.max(-1, ...data.clips.map(clip => clip.position), ...pending.map(clip => clip.position)) + 1;
         setQueued(pending.length); setState('ready');
         for (const clip of pending) enqueue(clip);
@@ -161,8 +176,9 @@ export default function Record({ lang }) {
     setState('starting'); setError(''); setSeconds(0);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone unavailable');
+      const recordingId = crypto.randomUUID();
       capture.current = await startCapture(audio => {
-        const clip = { id: crypto.randomUUID(), storyId, position: position.current++, audio };
+        const clip = { id: crypto.randomUUID(), storyId, recordingId, position: position.current++, audio };
         setQueued(count => count + 1);
         // Persist immediately, independently of the network queue.
         const write = savePending(clip).then(() => enqueue(clip)).catch(() => {
@@ -212,7 +228,7 @@ export default function Record({ lang }) {
     {error && <p role="alert" className="notice">{text[error]}</p>}
     <h2>{text.transcript}</h2>
     {clips.length === 0 && <p>{text.empty}</p>}
-    {clips.map(clip => <ClipEditor key={clip.id} clip={clip} storyId={storyId} text={text} onUpdate={update}/>)}
+    {clips.map((clip, index) => <RecordingEditor key={clip.id} clip={clip} number={index + 1} storyId={storyId} text={text} onUpdate={update} onRefresh={refreshRecordings} disabled={active || queued > 0}/>)}
     {story && <StoryFlow storyId={storyId} lang={lang} clips={clips} disabled={active || queued > 0}/>}
   </main>;
 }

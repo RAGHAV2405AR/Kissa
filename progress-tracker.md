@@ -71,6 +71,10 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 - [x] Regression: question and voice cache, ownership, answer and skip,
       three-question cap, exact caption check, approval and date restoration,
       and transcript revision invalidation passed with synthetic fixtures.
+- [x] Fixed recording presentation: one merged audio player and one editable
+      transcript per start/stop session, whole-recording save and confirmation.
+      Synthetic two-chunk regression passed; current browser recording showed
+      exactly one player and transcript and successful Save transcript.
 - [ ] Real friend and family end-to-end review and extended recording test.
 - Check: both friend and family examples generate relevant follow-ups;
   invalid captions are rejected and transcript edits invalidate approval.

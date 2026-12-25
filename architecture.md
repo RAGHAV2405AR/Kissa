@@ -52,6 +52,15 @@ audio persistence, allowing a saved clip to be retried without re-upload.
 Use the ignored backend/.env file for SARVAM_API_KEY and the optional
 SARVAM_STT_MODEL. No key is needed to record or edit saved audio locally.
 
+One start/stop session receives a stable recording ID shared by its internal
+Saaras clips. The UI exposes one audio player and one combined transcript per
+recording. The backend concatenates ordered WAV frames and joins clip text;
+whole-recording edits are stored separately and preserved across reloads and
+later transcription. Legacy clips lacking a recording ID are grouped within
+their existing memory/follow-up boundaries because the old session boundaries
+were not stored. Storyboard caption references use the logical recording ID
+and offsets in its effective saved transcript.
+
 Sarvam's synchronous STT accepts at most 30 seconds per request.
 The browser records 16 kHz mono and cuts at a pause after 8s, with
 a hard cut at 28s. Each clip is a WAV file, uploaded and
@@ -93,6 +102,8 @@ browser until the server confirms it.
 | `POST /api/stories/:id/clips/:clip_id/transcribe` | Transcribe already saved audio |
 | `PATCH /api/stories/:id/clips/:clip_id` | Save edited transcript without changing raw text |
 | `GET /api/stories/:id/clips/:clip_id/audio` | Play a private original audio clip |
+| `GET /api/stories/:id/recordings/:recording_id/audio` | Play the complete recording as one WAV |
+| `PATCH /api/stories/:id/recordings/:recording_id` | Persist the complete edited transcript |
 | `POST /api/stories/:id/followup` | Next question + its audio |
 | `GET /api/stories/:id/followups` | Restore questions and their answer/skip status |
 | `POST /api/stories/:id/followups/:question_id/voice` | Synthesize and cache Bulbul WAV |

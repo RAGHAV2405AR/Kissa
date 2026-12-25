@@ -47,3 +47,12 @@ create table if not exists storyboards (
 );
 alter table followups enable row level security;
 alter table storyboards enable row level security;
+
+alter table clips add column if not exists recording_id uuid;
+create table if not exists recording_edits (
+  story_id uuid not null references stories(id) on delete cascade,
+  recording_id uuid not null,
+  transcript text not null,
+  primary key(story_id, recording_id)
+);
+alter table recording_edits enable row level security;

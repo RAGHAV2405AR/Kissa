@@ -51,6 +51,16 @@ def connection() -> Iterator[sqlite3.Connection]:
             story_id TEXT PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
             revision TEXT NOT NULL, proposal TEXT NOT NULL,
             approved INTEGER NOT NULL DEFAULT 0, next_date TEXT)""")
+        if "recording_id" not in {row["name"] for row in db.execute("PRAGMA table_info(clips)")}:
+            try:
+                db.execute("ALTER TABLE clips ADD COLUMN recording_id TEXT")
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc):
+                    raise
+        db.execute("""CREATE TABLE IF NOT EXISTS recording_edits (
+            story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+            recording_id TEXT NOT NULL, transcript TEXT NOT NULL,
+            PRIMARY KEY(story_id, recording_id))""")
         yield db
 
 
@@ -62,6 +72,10 @@ class StoryInput(BaseModel):
 
 class TranscriptInput(BaseModel):
     transcript: str = Field(max_length=16000)
+
+
+class RecordingTranscriptInput(BaseModel):
+    transcript: str = Field(max_length=200000)
 
 
 def owned_story(db: sqlite3.Connection, request: Request, story_id: str) -> sqlite3.Row:
@@ -79,9 +93,41 @@ def check_origin(request: Request) -> None:
 
 
 def clip_metadata(db: sqlite3.Connection, clip_id: str) -> dict:
-    row = db.execute("""SELECT id, story_id, position, duration_ms, transcript_raw,
+    row = db.execute("""SELECT id, story_id, position, duration_ms, transcript_raw, recording_id,
                          transcript_edited, status FROM clips WHERE id = ?""", (clip_id,)).fetchone()
     return dict(row)
+
+
+def recording_groups(db: sqlite3.Connection, story_id: str) -> list[dict]:
+    rows = db.execute("""SELECT id, position, recording_id, duration_ms, transcript_raw,
+                         transcript_edited FROM clips WHERE story_id = ? ORDER BY position""",
+                      (story_id,)).fetchall()
+    boundaries = [row["start_position"] for row in db.execute(
+        "SELECT start_position FROM followups WHERE story_id = ? ORDER BY position", (story_id,))]
+    groups: dict[str, list[sqlite3.Row]] = {}
+    legacy_ids: dict[int, str] = {}
+    for row in rows:
+        boundary = sum(start <= row["position"] for start in boundaries)
+        recording_id = row["recording_id"] or legacy_ids.setdefault(boundary, row["id"])
+        groups.setdefault(recording_id, []).append(row)
+    edits = {row["recording_id"]: row["transcript"] for row in db.execute(
+        "SELECT recording_id, transcript FROM recording_edits WHERE story_id = ?", (story_id,))}
+    result = []
+    for recording_id, parts in groups.items():
+        complete = all(part["transcript_raw"] is not None for part in parts)
+        raw = "\n".join(part["transcript_raw"] or "" for part in parts)
+        inherited = "\n".join(part["transcript_edited"] if part["transcript_edited"] is not None
+                              else part["transcript_raw"] or "" for part in parts)
+        edited = edits.get(recording_id)
+        if edited is None and any(part["transcript_edited"] is not None for part in parts):
+            edited = inherited
+        result.append({"id": recording_id, "position": parts[0]["position"],
+                       "duration_ms": sum(part["duration_ms"] for part in parts),
+                       "transcript_raw": raw if complete else None,
+                       "transcript_edited": edited, "partial_transcript": inherited,
+                       "clip_ids": [part["id"] for part in parts],
+                       "pending_clips": [part["id"] for part in parts if part["transcript_raw"] is None]})
+    return result
 
 
 @app.exception_handler(HTTPException)
@@ -133,15 +179,17 @@ def create_story(body: StoryInput, request: Request, response: Response):
 def get_story(story_id: UUID, request: Request) -> dict:
     with connection() as db:
         story = owned_story(db, request, story_id.hex)
-        clips = db.execute("""SELECT id, position, duration_ms, transcript_raw,
+        clips = db.execute("""SELECT id, position, duration_ms, transcript_raw, recording_id,
                               transcript_edited, status FROM clips WHERE story_id = ?
                               ORDER BY position""", (story_id.hex,)).fetchall()
         return {"ok": True, "data": {"id": story["id"], "template_id": story["template_id"],
-                                     "clips": [dict(clip) for clip in clips]}}
+                                     "clips": [dict(clip) for clip in clips],
+                                     "recordings": recording_groups(db, story_id.hex)}}
 
 
 @app.put("/api/stories/{story_id}/clips/{clip_id}")
-async def upload_clip(story_id: UUID, clip_id: UUID, position: int, request: Request) -> dict:
+async def upload_clip(story_id: UUID, clip_id: UUID, position: int, request: Request,
+                      recording_id: UUID | None = None) -> dict:
     check_origin(request)
     if position < 0 or position > 10000:
         raise HTTPException(400, "Invalid clip position")
@@ -163,14 +211,17 @@ async def upload_clip(story_id: UUID, clip_id: UUID, position: int, request: Req
         raise HTTPException(400, "Invalid 16 kHz mono WAV clip")
     with connection() as db:
         owned_story(db, request, story_id.hex)
-        existing = db.execute("SELECT story_id, position, audio FROM clips WHERE id = ?", (str(clip_id),)).fetchone()
+        existing = db.execute("SELECT story_id, position, audio, recording_id FROM clips WHERE id = ?", (str(clip_id),)).fetchone()
         if existing:
-            if existing["story_id"] != story_id.hex or existing["position"] != position or existing["audio"] != bytes(audio):
+            if (existing["story_id"] != story_id.hex or existing["position"] != position
+                    or existing["audio"] != bytes(audio)
+                    or (recording_id is not None and existing["recording_id"] != str(recording_id))):
                 raise HTTPException(409, "Clip ID conflict")
         else:
             try:
-                db.execute("INSERT INTO clips (id, story_id, position, audio, duration_ms) VALUES (?, ?, ?, ?, ?)",
-                           (str(clip_id), story_id.hex, position, bytes(audio), round(frames / 16)))
+                db.execute("INSERT INTO clips (id, story_id, position, audio, duration_ms, recording_id) VALUES (?, ?, ?, ?, ?, ?)",
+                           (str(clip_id), story_id.hex, position, bytes(audio), round(frames / 16),
+                            str(recording_id) if recording_id is not None else None))
             except sqlite3.IntegrityError:
                 raise HTTPException(409, "Clip position conflict")
         return {"ok": True, "data": clip_metadata(db, str(clip_id))}
@@ -218,6 +269,41 @@ def get_audio(story_id: UUID, clip_id: UUID, request: Request) -> Response:
             raise HTTPException(404, "Clip not found")
         return Response(clip["audio"], media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
 
+
+def find_recording(db: sqlite3.Connection, story_id: str, recording_id: str) -> dict:
+    recording = next((item for item in recording_groups(db, story_id) if item["id"] == recording_id), None)
+    if recording is None:
+        raise HTTPException(404, "Recording not found")
+    return recording
+
+
+@app.get("/api/stories/{story_id}/recordings/{recording_id}/audio")
+def get_recording_audio(story_id: UUID, recording_id: UUID, request: Request) -> Response:
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        recording = find_recording(db, story_id.hex, str(recording_id))
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as combined:
+            combined.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            for clip_id in recording["clip_ids"]:
+                row = db.execute("SELECT audio FROM clips WHERE id = ?", (clip_id,)).fetchone()
+                with wave.open(io.BytesIO(row["audio"]), "rb") as part:
+                    combined.writeframesraw(part.readframes(part.getnframes()))
+        return Response(buffer.getvalue(), media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
+
+
+@app.patch("/api/stories/{story_id}/recordings/{recording_id}")
+def edit_recording(story_id: UUID, recording_id: UUID, body: RecordingTranscriptInput,
+                   request: Request) -> dict:
+    check_origin(request)
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        find_recording(db, story_id.hex, str(recording_id))
+        db.execute("""INSERT INTO recording_edits VALUES (?, ?, ?)
+                      ON CONFLICT(story_id, recording_id) DO UPDATE SET transcript=excluded.transcript""",
+                   (story_id.hex, str(recording_id), body.transcript))
+        return {"ok": True, "data": find_recording(db, story_id.hex, str(recording_id))}
+
 class FollowupResolution(BaseModel):
     action: Literal["answer", "skip"]
 
@@ -228,8 +314,7 @@ class StoryboardApproval(chat.StoryboardProposal):
 
 
 def transcript_context(db: sqlite3.Connection, story_id: str) -> list[dict]:
-    rows = db.execute("""SELECT id, position, transcript_raw, transcript_edited
-                       FROM clips WHERE story_id = ? ORDER BY position""", (story_id,)).fetchall()
+    rows = recording_groups(db, story_id)
     if not rows or any(row["transcript_raw"] is None and row["transcript_edited"] is None for row in rows):
         raise HTTPException(409, "Save a transcript for every recorded clip first")
     clips = [{"id": row["id"], "position": row["position"],
@@ -266,7 +351,7 @@ def create_followup(story_id: UUID, request: Request) -> dict:
             raise HTTPException(409, "Three follow-ups already completed")
         clips = transcript_context(db, story_id.hex)
         language = story["language"]
-        start = max(clip["position"] for clip in clips) + 1
+        start = db.execute("SELECT MAX(position) FROM clips WHERE story_id = ?", (story_id.hex,)).fetchone()[0] + 1
     try:
         question = chat.followup({"language": language, "clips": clips,
                                   "previous_questions": [row["question"] for row in previous]}).question
