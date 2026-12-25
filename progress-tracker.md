@@ -15,7 +15,7 @@
 - Local implementation commits: `90e949c` foundation, `61a90b3` redesign, `72da9b4` center introduction, `f075c43` creator bio, `0add72d` X link.
 
 ## In Progress
-- Part 1 local React/FastAPI build verified; draft creation and Hindi switch tested in the browser. Supabase schema supplied; local SQLite and an opaque HttpOnly collection cookie are used until hosted configuration is available. GitHub remote, hosting credentials and art consistency experiment remain pending.
+- Part 1 local React/FastAPI build verified; draft creation and Hindi switch tested in the browser. Supabase schema supplied; local SQLite and an opaque HttpOnly collection cookie are used until hosted configuration is available. GitHub origin is configured and the Part 1 code has been pushed. Hosting credentials and art consistency experiment remain pending.
 
 ## Daily Build Plan
 
@@ -33,7 +33,7 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 - [x] Polish the orange-and-cream layout and fix responsive overlap.
 - [x] Include creator biography and social profile links.
 - [x] Verify frontend production build and local consent-to-draft flow.
-- [ ] Push today's commits to the public GitHub repository (remote not configured).
+- [x] Push today's commits to the GitHub repository. Verified origin/main at `9af2c11`, including the detailed model plan.
 - [ ] Deploy frontend and backend; check the live URL on a phone.
 - [ ] Time-box a separate character consistency experiment to 60 minutes;
       use consented or synthetic references and test four panels.
@@ -125,4 +125,4 @@ explicit sharing consent and the next conversation prompt.
 - Text overlaid by the app: image models can garble Hindi.
 
 ## Session Notes
-- Specifications reviewed and revised. Part 1 application source is now in frontend/ and backend/. Local production build and browser consent-to-library flow passed. Public deployment and GitHub push require the destination/configuration.
+- Specifications reviewed and revised. Part 1 application source is now in frontend/ and backend/. Local production build and browser consent-to-library flow passed. GitHub push completed at https://github.com/RAGHAV2405AR/Kissa. Public deployment requires hosting configuration.
