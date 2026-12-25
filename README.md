@@ -18,7 +18,38 @@ Some of our best memories live in conversations: college days, road trips, spont
 
 ## Powered by Sarvam AI
 
-Kissa plans to use Saaras for speech-to-text, Sarvam 105B for conversational assistance and storyboards, and Bulbul for spoken follow-up questions.
+Kissa will integrate three Sarvam AI models across its memory-to-comic workflow.
+
+### 1. Saaras V4 — Speech-to-text
+
+**Model ID:** `saaras:v4`
+
+- Transcribe spoken memories and follow-up answers in Hindi and Hinglish.
+- Process short audio clips while preserving their order and association with the original recording.
+- Present a reviewable, editable transcript that becomes the source for the comic's approved captions.
+
+### 2. Sarvam 105B — Conversational intelligence and storyboarding
+
+**Model ID:** `sarvam-105b`
+
+- Understand the storyteller's approved transcript and ask relevant follow-up questions about people, places, events and emotions.
+- Identify meaningful moments and propose a structured storyboard of four to six comic panels.
+- Select narration captions from the transcript and generate visual scene descriptions for each panel.
+- Suggest a question for the next conversation with a friend or family member.
+
+Kissa will validate caption references against the approved transcript and require the storyteller's approval before rendering the comic.
+
+### 3. Bulbul V4 Flash — Text-to-speech
+
+**Model ID:** `bulbul:v4-flash`
+
+- Read personalized follow-up questions aloud in the storyteller's language.
+- Support a conversational, voice-first experience that makes it easier to continue sharing a memory.
+- Guide users through spoken interaction during the storytelling session.
+
+The finished keepsake's QR code will play the original recorded voice of the storyteller.
+
+Together, these integrations will support the flow from spoken memory to editable transcript, personalized follow-up conversation, approved storyboard and illustrated keepsake. The models are planned integrations for the next development milestones.
 
 ## Hackathon
 
