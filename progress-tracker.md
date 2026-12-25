@@ -120,13 +120,16 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 
 ### Part 4 — Dec 28: Comics and listening keepsakes
 
-- [ ] Implement optional character photos, reference sheets, panel rendering
-      and single-panel redraw with budget limits and fallback layout.
-- [ ] Render approved captions and bubbles; create A4 print layout and QR.
-- [ ] Implement explicit publication, read-only listening page with original
-      voice, revocation and story deletion.
-- Check: an approved memory prints, its QR opens on another phone and plays
-  original audio, and the fallback works if image generation fails.
+- [x] Single-panel Gemini image adapter, manual redraw, cached artwork and
+      three-attempt budget per story. Text keepsake fallback remains downloadable.
+- [x] A4 PDF download and browser print, retaining the approved caption and QR.
+- [x] Explicit publication, revocable random listening link and read-only original
+      audio playback. Changed story revisions invalidate existing links.
+- [x] Local regression checks for approval, cached artwork, attempt limits,
+      ownership, publication, playback and revocation with synthetic fixtures.
+- [ ] Live Gemini call, optional reference photos and story deletion.
+- [ ] Verify the printed QR on another phone after public HTTPS deployment.
+      Set GEMINI_API_KEY and KISSA_PUBLIC_URL privately in the backend environment.
 - Suggested commit: `feat: generate illustrated keepsakes and voice QR links`
 
 ### Part 5 — Dec 29: Release and submission
