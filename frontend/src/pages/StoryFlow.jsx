@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { request } from '../api';
 
 const copy = {
@@ -6,8 +7,8 @@ const copy = {
     followups: 'Tell me a little more', ask: 'Ask a follow-up', answer: 'Finish answer', skip: 'Skip question',
     listen: 'Generate spoken question', replay: 'Listen to the question', generate: 'Create storyboard',
     title: 'Your storyboard', caption: 'Exact transcript excerpt', source: 'Source recording', scene: 'Illustration notes',
-    approve: 'Approve storyboard', approved: 'Storyboard approved. Your comic is ready for the illustration step.',
-    next: 'Next conversation', date: 'Optional date', question: 'Question', wait: 'Working…',
+    approve: 'Bring your memory into your hands', approved: 'Your story is ready for comic creation.',
+    question: 'Question', wait: 'Working…',
     review: 'Review the single illustration for your story. Its caption must be an exact excerpt from your saved transcript.',
     prompt: 'Record your answer using the recording controls above, or skip the question.',
     unavailable: 'Could not complete this action. Check your transcript and try again.',
@@ -20,8 +21,8 @@ const copy = {
     followups: 'कुछ और बताइए', ask: 'अगला सवाल पूछें', answer: 'जवाब पूरा करें', skip: 'सवाल छोड़ें',
     listen: 'सवाल की आवाज़ बनाएँ', replay: 'सवाल सुनें', generate: 'स्टोरीबोर्ड बनाएँ',
     title: 'आपका स्टोरीबोर्ड', caption: 'लिखित बातचीत का सटीक हिस्सा', source: 'मूल रिकॉर्डिंग', scene: 'चित्र का विवरण',
-    approve: 'स्टोरीबोर्ड मंज़ूर करें', approved: 'स्टोरीबोर्ड मंज़ूर है। आपकी कॉमिक चित्र बनाने के लिए तैयार है।',
-    next: 'अगली बातचीत', date: 'वैकल्पिक तारीख़', question: 'सवाल', wait: 'कृपया रुकें…',
+    approve: 'अपनी याद को हाथों में लाएँ', approved: 'आपकी कहानी कॉमिक बनाने के लिए तैयार है।',
+    question: 'सवाल', wait: 'कृपया रुकें…',
     review: 'अपनी कहानी का एक चित्र जाँचें। कैप्शन सहेजी गई बातचीत का सटीक हिस्सा होना चाहिए।',
     prompt: 'ऊपर रिकॉर्डिंग बटन से जवाब दें, या सवाल छोड़ें।',
     unavailable: 'यह काम पूरा नहीं हो सका। बातचीत जाँचकर फिर प्रयास करें।',
@@ -34,6 +35,7 @@ const copy = {
 
 export default function StoryFlow({ storyId, lang, clips, disabled }) {
   const text = copy[lang];
+  const navigate = useNavigate();
   const [questions, setQuestions] = useState([]);
   const [board, setBoard] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -100,13 +102,13 @@ export default function StoryFlow({ storyId, lang, clips, disabled }) {
   function approve() {
     return run(async () => {
       const payload = {
-        revision: board.revision, title: board.title, next_question: board.next_question,
-        next_date: board.next_date || null,
+        revision: board.revision, title: board.title,
         panels: board.panels.map(({ clip_id, caption, scene, source_start, source_end }) =>
           ({ clip_id, caption, scene, source_start, source_end })),
       };
       setBoard(await request(path + '/approve', { method: 'POST', body: JSON.stringify(payload) }));
       setEditing(false);
+      navigate('/comic/' + storyId);
     });
   }
 
@@ -160,13 +162,12 @@ export default function StoryFlow({ storyId, lang, clips, disabled }) {
           <label>{text.scene}<textarea rows={4} disabled={!editing || locked} value={panel.scene} onChange={event => updatePanel(index, 'scene', event.target.value)}/></label>
         </article>)}
       </div>
-      <div className="panel storyboard-title">
-        <h3>{text.next}</h3>
-        <label>{text.question}<textarea rows={2} disabled={!editing || locked} value={board.next_question} onChange={event => setBoard({ ...board, next_question: event.target.value })}/></label>
-        <label>{text.date}<input type="date" disabled={!editing || locked} value={board.next_date || ''} onChange={event => setBoard({ ...board, next_date: event.target.value })}/></label>
-      </div>
       {editing ? <button className="primary" disabled={locked || !ready} onClick={approve}>{busy ? text.wait : text.approve}</button>
-        : <><p className="notice" role="status">{board.approved ? text.approved : text.review}</p><button className="secondary-action" disabled={locked} onClick={() => setEditing(true)}>{text.edit}</button></>}
+        : <><p className="notice" role="status">{board.approved ? text.approved : text.review}</p>
+          <div className="clip-actions">
+            {board.approved && <button className="primary" disabled={locked || !ready} onClick={() => navigate('/comic/' + storyId)}>{text.approve}</button>}
+            <button className="secondary-action" disabled={locked} onClick={() => setEditing(true)}>{text.edit}</button>
+          </div></>}
     </>}
     {error && <p className="notice" role="alert">{error}</p>}
   </section>;

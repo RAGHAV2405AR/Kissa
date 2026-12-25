@@ -42,8 +42,7 @@ create table if not exists storyboards (
   story_id uuid primary key references stories(id) on delete cascade,
   revision text not null,
   proposal jsonb not null,
-  approved boolean not null default false,
-  next_date date
+  approved boolean not null default false
 );
 alter table followups enable row level security;
 alter table storyboards enable row level security;

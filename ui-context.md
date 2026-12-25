@@ -85,10 +85,14 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
 - Follow-up section: show up to three personalized questions, cached voice
   playback, answer recording guidance and answer/skip controls.
 - Storyboard review: display one illustration for the entire story with caption, referenced recording
-  text and editable scene notes. Include next conversation question and date;
-  offer one explicit approve action and a saved approval state. If AI notes
+  text and editable scene notes. End with "Bring your memory into your hands",
+  which validates and saves approval and opens the dedicated comic-book studio.
+  If AI notes
   are unavailable, explain the editable starter draft. Resume unapproved
   storyboards directly in review mode.
+- Comic studio: dedicated page with a designed comic-page preview, title,
+  one approved caption, illustration area, original voice player and scene notes.
+  Display pending artwork and QR placeholders until generation is implemented.
 - Print: one A4 portrait keepsake per story with title, illustration,
   caption and QR. Print CSS hides all app controls.
 

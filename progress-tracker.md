@@ -65,7 +65,9 @@ Multiple smaller commits are fine. Never include credentials or personal media.
       Bulbul reads them aloud and recorded answers join the transcript.
 - [x] Generate a single-panel storyboard, validate exact caption sources,
       enable editing and explicit approval.
-- [x] Save a suggested next conversation prompt and optional date.
+- [x] Replace the next conversation section with the dedicated comic-book
+      creation screen. The final "Bring your memory into your hands" action
+      validates and saves the story, then opens the comic studio.
 - [x] Verify live 105B question generation and structured storyboard output;
       Bulbul returned valid WAV for English and Hindi questions.
 - [x] Regression: question and voice cache, ownership, answer and skip,
@@ -139,7 +141,7 @@ judged review. Official FAQ states 1,000 hackathon credits.
 3. If image generation fails, ship the text-and-photo keepsake
 
 Never cut: the teller's real voice, approved captions, the printed page,
-explicit sharing consent and the next conversation prompt.
+  explicit sharing consent and the approved comic-book preview.
 
 ## Open Questions
 - Is a non-Sarvam image model allowed?

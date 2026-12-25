@@ -58,7 +58,7 @@ def assemble_storyboard(plan: ScenePlan, excerpts: list[dict]) -> StoryboardProp
     panel = ProposedPanel(clip_id=excerpt["clip_id"], caption=excerpt["caption"],
                           source_start=excerpt["source_start"], source_end=excerpt["source_end"],
                           scene=note.scene)
-    return StoryboardProposal(title=plan.title, panels=[panel], next_question=plan.next_question)
+    return StoryboardProposal(title=plan.title, panels=[panel])
 
 
 def fallback_storyboard(excerpts: list[dict], clips: list[dict]) -> StoryboardProposal:
@@ -67,17 +67,12 @@ def fallback_storyboard(excerpts: list[dict], clips: list[dict]) -> StoryboardPr
     if hint is None:
         combined = " ".join(clip["text"] for clip in clips)
         hint = "hinglish" if re.search(r"[\u0900-\u097f]", combined) and re.search(r"[A-Za-z]", combined) else "hi"
-    questions = {
-        "en": "What other moment from this memory would you like to share?",
-        "hi": "इस याद का कौन सा और पल आप साझा करना चाहेंगे?",
-        "hinglish": "इस memory का कौन सा और moment आप share करना चाहेंगे?",
-    }
     title = {"en": "A memory to keep", "hi": "एक यादगार पल", "hinglish": "एक यादगार memory"}[hint]
     item = max(excerpts, key=lambda excerpt: len(excerpt["caption"]))
     panel = ProposedPanel(clip_id=item["clip_id"], caption=item["caption"],
                           source_start=item["source_start"], source_end=item["source_end"],
                           scene="Illustrate the moment described: " + item["caption"])
-    return StoryboardProposal(title=title, panels=[panel], next_question=questions[hint])
+    return StoryboardProposal(title=title, panels=[panel])
 
 
 def validate_panels(proposal: StoryboardProposal, clips: list[dict]) -> list[dict]:

@@ -23,8 +23,7 @@ The first use must feel rewarding and naturally lead to the next call.
 - Initial templates: A trip to remember, The college days, A moment that made you laugh. Offer additional relationship-neutral prompts over time.
 - After the call, record a memory with the teller's explicit consent.
   Kissa does not intercept or automatically record phone calls.
-- The finished keepsake suggests a next question grounded in the
-  approved memory, with an editable date for the next conversation.
+- The finished story transitions directly into a dedicated comic-book creation screen.
 - A private keepsake link enables listening together later.
 
 ## Goals
@@ -46,7 +45,7 @@ Stories are saved, and a month's stories can become one book.
    speaks into the phone.
 2. The teller gives consent, taps record and tells the memory.
 3. Kissa asks up to 3 follow-ups aloud; the teller answers or skips each.
-4. Kissa creates one illustrated panel per story. Sarvam 105B chooses a representative exact transcript excerpt and describes one unified scene; the teller edits and approves it.
+4. Kissa creates one illustrated panel per story. Sarvam 105B chooses a representative exact transcript excerpt and describes one unified scene; the teller edits it and selects "Bring your memory into your hands" to open the comic-book creation screen.
 5. Add one photo of each main person (optional).
 6. Kissa draws the single story illustration using the approved character references.
 7. Print the book (or saves as PDF); scanning the QR opens
@@ -105,6 +104,6 @@ Not part of the hackathon build.
 2. Every narration caption is an exact slice of that transcript.
 3. A one-panel story keepsake prints on A4 with readable Devanagari.
 4. The QR code plays the original audio on a second phone.
-5. At least one friend-centered story and one family-centered story have completed the flow, including choosing a next conversation question and date.
-6. The next question and date survive a reload, and QR playback works without edit access.
+5. At least one friend-centered story and one family-centered story have completed the flow into the comic-book creation screen.
+6. The approved comic draft survives a reload, and QR playback works without edit access.
 7. If art generation fails, the approved story can still be printed with a designed text-and-photo layout.

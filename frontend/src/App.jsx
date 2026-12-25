@@ -3,6 +3,7 @@ import { Link, NavLink, Route, Routes, useNavigate, useSearchParams } from 'reac
 import { templates } from './templates';
 import { request } from './api';
 import Record from './pages/Record.jsx';
+import ComicStudio from './pages/ComicStudio.jsx';
 
 const content = {
   en: { how:'How it works', memories:'My memories', headline:'Good times. Great stories.', subtitle:'Turn conversations with friends and loved ones into comics you can hear.', start:'Start a memory', stories:'What’s your story?', pick:'Pick a prompt to bring a memory back.', consent:'Before we begin', consentText:'Ask the storyteller if they agree to have this memory recorded and used to create a comic.', agree:'The storyteller agrees to recording and creating a comic.', continue:'Save and continue', empty:'Your stories will live here.', emptyText:'Start with a moment you share with a friend or a family member.', steps:['Tell a memory in your own voice.', 'Answer a few questions and approve your story.', 'Read your illustrated keepsake and hear the original voice.'], saved:'Your memory draft is ready.', next:'Recording arrives in Part 2.', retry:'Try again', error:'Could not connect. Please try again.', free:'Tell us about a moment you still remember.', draft:'Draft', loading:'Loading memories…' },
@@ -129,6 +130,6 @@ export default function App() {
         <div className="languages"><button className={lang === 'en' ? 'selected' : ''} aria-pressed={lang === 'en'} onClick={() => setLang('en')}>English</button><span>/</span><button className={lang === 'hi' ? 'selected' : ''} aria-pressed={lang === 'hi'} onClick={() => setLang('hi')}>हिंदी</button></div>
       </nav>
     </header>
-    <Routes><Route path="/" element={<Home text={text} lang={lang}/>}/><Route path="/start" element={<Start text={text} lang={lang}/>}/><Route path="/record/:storyId" element={<Record lang={lang}/>}/><Route path="/memories" element={<Memories text={text} lang={lang}/>}/><Route path="/how-it-works" element={<main className="inner"><h1>{text.how}</h1><ol className="steps">{text.steps.map(step => <li className="panel" key={step}>{step}</li>)}</ol><Link className="primary" to="/start">{text.start} →</Link></main>}/><Route path="*" element={<Home text={text} lang={lang}/>}/></Routes>
+    <Routes><Route path="/" element={<Home text={text} lang={lang}/>}/><Route path="/start" element={<Start text={text} lang={lang}/>}/><Route path="/record/:storyId" element={<Record lang={lang}/>}/><Route path="/comic/:storyId" element={<ComicStudio lang={lang}/>}/><Route path="/memories" element={<Memories text={text} lang={lang}/>}/><Route path="/how-it-works" element={<main className="inner"><h1>{text.how}</h1><ol className="steps">{text.steps.map(step => <li className="panel" key={step}>{step}</li>)}</ol><Link className="primary" to="/start">{text.start} →</Link></main>}/><Route path="*" element={<Home text={text} lang={lang}/>}/></Routes>
   </>;
 }

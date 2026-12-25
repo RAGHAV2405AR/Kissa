@@ -83,7 +83,7 @@ browser until the server confirms it.
 
 ## Data Model
 
-- `stories`: id, share_token, title, language, template_id (optional), consent_at, created_at, transcript_revision, approved_revision, next_question, next_conversation_date, published_at
+- `stories`: id, share_token, title, language, template_id (optional), consent_at, created_at, transcript_revision, approved_revision, published_at
 - `clips`: id, story_id, position, kind (memory|answer), question,
   audio_path, transcript_raw, transcript_edited, duration_ms, status
 - `characters`: id, story_id, name, description, photo_path,
@@ -113,7 +113,6 @@ browser until the server confirms it.
 | `GET /api/stories/:id/storyboard` | Restore the storyboard if transcript revision still matches |
 | `PATCH /api/panels/:id` | Edit panel or approve suggested text |
 | `POST /api/stories/:id/approve` | Validate and approve the complete storyboard revision |
-| `PATCH /api/stories/:id/next-conversation` | Save next prompt and optional date |
 | `POST /api/stories/:id/publish` | Explicitly enable read-only listening link |
 | `GET /api/listen/:token` | Return published content and signed audio URLs |
 | `POST /api/stories/:id/characters` | Photo to character sheet |
@@ -127,7 +126,10 @@ nonempty transcript. A maximum of three questions is enforced. The model
 output uses SDK structured JSON with Pydantic validation. Storyboards store
 a hash of the effective transcript and server-derived Unicode caption offsets;
 changing the transcript makes the previous storyboard unavailable until
-regenerated. Explicit approval saves the next question and optional date.
+regenerated. The final story action validates the current revision and
+opens `/comic/:storyId`, the dedicated comic-book studio. This route reads
+the approved story and displays its title, caption, illustration direction
+and original audio. Artwork and listening QR generation are the Part 4 tasks.
 Generated speech is only used for questions; the keepsake retains original
 recorded audio. Hosted table definitions are prepared in the Supabase schema.
 
@@ -139,7 +141,7 @@ Roman-script Hindi and mixed Hindi/English input are supported.
 
 Storyboard generation selects exact, ordered transcript spans before the
 model request. Sarvam 105B supplies illustration notes indexed by excerpt
-ID plus the title and next question. The backend assembles captions directly
+ID plus the title. The backend assembles captions directly
 from those spans and verifies their offsets. Each story has exactly one
 illustrated panel, with one representative source excerpt selected by
 Sarvam 105B. Prior multi-panel drafts are reduced to one existing grounded

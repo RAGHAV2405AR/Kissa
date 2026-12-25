@@ -159,3 +159,20 @@ html[lang="hi"] .hero h1 { font-size: clamp(44px, 7vw, 100px); line-height: 1.06
 }
 .storyboard-panel textarea, .storyboard-title textarea { resize: vertical; }
 @media(max-width:600px) { .storyboard-grid { grid-template-columns: 1fr; } }
+
+.comic-studio { max-width: 1220px; padding: 24px clamp(20px, 4vw, 48px) 66px; margin: 0 auto; }
+.comic-studio > h1 { font: 900 clamp(52px, 7vw, 84px)/.95 var(--display); text-transform: uppercase; color: var(--accent); margin: 24px 0 35px; }
+.comic-workspace { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: clamp(24px, 5vw, 65px); align-items: start; }
+.comic-paper { min-width: 0; background: var(--surface); border: 2px solid var(--text); border-left: 12px solid var(--accent); padding: clamp(17px, 3vw, 32px); box-shadow: 8px 8px 0 var(--border); }
+.comic-paper-top, .comic-paper-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 15px; font-weight: 700; }
+.comic-paper-top { border-bottom: 1px solid var(--text); padding-bottom: 10px; }
+.comic-paper-top span:first-child { color: var(--accent); font: 800 28px/1 var(--display); }
+.comic-paper h2 { font: 900 clamp(36px, 4vw, 58px)/1.08 var(--display); margin: 20px 0; overflow-wrap: anywhere; }
+.comic-art-placeholder { aspect-ratio: 4/3; border: 2px solid var(--text); background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 22px; }
+.comic-art-placeholder p { max-width: 260px; color: var(--muted); margin: 10px 0 0; font-size: 17px; line-height: 1.4; }
+.comic-art-symbol { font-size: 62px; line-height: 1; color: var(--accent); margin-bottom: 14px; }
+.comic-paper blockquote { font-size: 23px; font-weight: 600; margin: 24px 0; padding-left: 13px; border-left: 4px solid var(--accent); overflow-wrap: anywhere; }
+.comic-paper-footer { border-top: 1px solid var(--text); padding-top: 12px; color: var(--muted); }
+.comic-intro { font-size: 25px; line-height: 1.35; margin-top: 0; }
+.comic-details audio { display: block; width: 100%; margin: 14px 0; }
+@media(max-width: 880px) { .comic-workspace { grid-template-columns: 1fr; } .comic-paper { max-width: 650px; width: 100%; margin: auto; } }

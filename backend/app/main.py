@@ -5,7 +5,7 @@ import wave
 import json
 import logging
 from contextlib import closing, contextmanager
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator, Literal
 from uuid import UUID, uuid4
@@ -52,7 +52,7 @@ def connection() -> Iterator[sqlite3.Connection]:
         db.execute("""CREATE TABLE IF NOT EXISTS storyboards (
             story_id TEXT PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
             revision TEXT NOT NULL, proposal TEXT NOT NULL,
-            approved INTEGER NOT NULL DEFAULT 0, next_date TEXT)""")
+            approved INTEGER NOT NULL DEFAULT 0)""")
         if "recording_id" not in {row["name"] for row in db.execute("PRAGMA table_info(clips)")}:
             try:
                 db.execute("ALTER TABLE clips ADD COLUMN recording_id TEXT")
@@ -312,7 +312,6 @@ class FollowupResolution(BaseModel):
 
 class StoryboardApproval(chat.StoryboardProposal):
     revision: str
-    next_date: date | None = None
 
 
 def transcript_context(db: sqlite3.Connection, story_id: str) -> list[dict]:
@@ -434,8 +433,9 @@ def current_storyboard(db: sqlite3.Connection, story_id: str, clips: list[dict])
         approved = False
         db.execute("UPDATE storyboards SET proposal = ?, approved = 0 WHERE story_id = ?",
                    (json.dumps(proposal, ensure_ascii=False), story_id))
-    return {**proposal, "revision": row["revision"],
-            "approved": approved, "next_date": row["next_date"]}
+    return {"title": proposal["title"], "panels": proposal["panels"],
+            "generation_mode": proposal.get("generation_mode", "sarvam"),
+            "revision": row["revision"], "approved": approved}
 
 
 @app.get("/api/stories/{story_id}/storyboard")
@@ -476,11 +476,11 @@ def generate_storyboard(story_id: UUID, request: Request) -> dict:
     with connection() as db:
         if revision(transcript_context(db, story_id.hex)) != revision(clips):
             raise HTTPException(409, "Transcript changed; generate again")
-        data = {"title": proposal.title, "panels": panels, "next_question": proposal.next_question,
+        data = {"title": proposal.title, "panels": panels,
                 "generation_mode": generation_mode}
         db.execute("""INSERT INTO storyboards (story_id, revision, proposal) VALUES (?, ?, ?)
                       ON CONFLICT(story_id) DO UPDATE SET revision=excluded.revision,
-                      proposal=excluded.proposal, approved=0, next_date=NULL""",
+                      proposal=excluded.proposal, approved=0""",
                    (story_id.hex, revision(clips), json.dumps(data, ensure_ascii=False)))
         return {"ok": True, "data": current_storyboard(db, story_id.hex, clips)}
 
@@ -498,8 +498,8 @@ def approve_storyboard(story_id: UUID, body: StoryboardApproval, request: Reques
             panels = validate_panels(body, clips)
         except ValueError:
             raise HTTPException(400, "Every caption must be an exact, unique excerpt from its selected transcript")
-        data = {"title": body.title, "panels": panels, "next_question": body.next_question,
+        data = {"title": body.title, "panels": panels,
                 "generation_mode": saved.get("generation_mode", "sarvam")}
-        db.execute("UPDATE storyboards SET proposal = ?, approved = 1, next_date = ? WHERE story_id = ?",
-                   (json.dumps(data, ensure_ascii=False), body.next_date.isoformat() if body.next_date else None, story_id.hex))
+        db.execute("UPDATE storyboards SET proposal = ?, approved = 1 WHERE story_id = ?",
+                   (json.dumps(data, ensure_ascii=False), story_id.hex))
         return {"ok": True, "data": current_storyboard(db, story_id.hex, clips)}
