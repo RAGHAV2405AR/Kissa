@@ -196,3 +196,23 @@ body:has(.recording-page) {
                       radial-gradient(circle at 100% 73%, transparent 0 85px, color-mix(in srgb, var(--accent) 13%, var(--bg)) 86px 88px, transparent 89px);
   }
 }
+
+.memory-library { max-width: 1180px; }
+.comic-library-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; }
+.library-book { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.library-book-cover { background: var(--accent); color: var(--text); min-height: 240px; aspect-ratio: 4/5; border: 2px solid var(--text); border-left: 9px solid var(--text); padding: 20px; box-shadow: 5px 5px 0 var(--border); display: flex; flex-direction: column; justify-content: space-between; overflow-wrap: anywhere; }
+.library-book:hover .library-book-cover { box-shadow: 8px 8px 0 var(--border); }
+.library-book-brand { font: 900 30px/1 var(--display); }
+.library-book-cover h2 { font: 900 clamp(34px, 4vw, 55px)/.98 var(--display); margin: 20px 0; }
+.library-book-mark { font-size: 45px; align-self: flex-end; line-height: 1; }
+.library-book-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 17px; }
+.library-book-meta span, .draft-row p { color: var(--muted); }
+.memory-drafts { border-top: 1px solid var(--border); margin-top: 42px; padding-top: 16px; }
+.memory-drafts summary { font-weight: 700; cursor: pointer; padding: 12px 0; }
+.draft-list { margin: 8px 0; }
+.draft-row { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 15px 0; border-bottom: 1px solid var(--border); }
+.draft-row h3 { font: 700 25px/1.1 var(--display); margin: 0 0 5px; overflow-wrap: anywhere; }
+.draft-row p { font-size: 16px; margin: 0; }
+.draft-row .secondary-action { flex-shrink: 0; text-align: center; }
+@media(max-width:850px) { .comic-library-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width:480px) { .comic-library-grid { grid-template-columns: 1fr; } .library-book { max-width: 330px; width: 100%; margin: auto; } .draft-row { align-items: flex-start; flex-direction: column; } }

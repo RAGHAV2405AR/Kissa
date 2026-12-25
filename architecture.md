@@ -164,7 +164,11 @@ request is made.
 - `collections`: id, recovery_token_hash. `stories` gains collection_id,
   event_year, event_age, order_override, ui_lang
 - `books`: id, collection_id, month, story_ids (ordered)
-- `GET /api/stories` lists the collection's stories
+- `GET /api/stories` lists the collection's stories with their current valid
+  storyboard title and approval status. The library displays approved
+  comic covers and keeps unfinished drafts separately. Transcript changes
+  move an invalidated comic back to drafts. No generation is called when
+  loading the library.
 - `POST /api/books` builds a book from existing panels, so no new
   images are drawn
 - The collection owner keeps a private recovery link so stories survive a lost cookie

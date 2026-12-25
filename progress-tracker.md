@@ -72,6 +72,11 @@ Multiple smaller commits are fine. Never include credentials or personal media.
       transcript preview. One saved recording/transcript stays inside its
       question card. Added orange-and-cream background rings. Production
       build passed; speaking into the real microphone remains a manual check.
+- [x] Digital comic library uses distinct storyboard titles and cover cards.
+      Approved comics open the comic studio; unfinished drafts remain
+      available separately. Verified private ownership and stale approval
+      invalidation, plus observed a real inline answer upload/transcription
+      and approval in the local application.
 - [x] Verify live 105B question generation and structured storyboard output;
       Bulbul returned valid WAV for English and Hindi questions.
 - [x] Regression: question and voice cache, ownership, answer and skip,

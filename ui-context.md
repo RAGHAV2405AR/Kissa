@@ -71,7 +71,10 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
   - GitHub: https://github.com/RAGHAV2405AR
   - LinkedIn: https://www.linkedin.com/in/raghav-bhardwaj-a89013318
   - X: https://x.com/RAGHAVB24
-- My memories remains the private library of saved memories.
+- My memories is a private digital comic library, with each approved story
+  shown as a book-cover card using its AI-generated, editable title.
+  Cards open the comic studio. Unfinished recordings remain available
+  in a separate collapsed Drafts section with a continue action.
 - Hindi / English switch in every app header
 - Order: tell, stop, questions, approve, book
 - One task per screen, one main button, reachable by thumb.

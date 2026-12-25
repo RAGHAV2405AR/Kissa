@@ -134,6 +134,8 @@ def storyboard(context: dict) -> ScenePlan:
         "Choose exactly ONE representative excerpt and produce exactly ONE unified illustration scene, preserving its excerpt_id exactly. "
         "Each scene object must contain only excerpt_id and scene. Write the short scene notes in English. Do not rewrite or output captions. "
         "Do not invent dialogue, locations, identities or facts. Use neutral visual details when unknown. "
+        "Create a short, distinctive comic-book title inspired by a specific place, event, feeling or detail in this memory. "
+        "Avoid generic titles such as 'My story', 'A memory', or 'Untitled'. "
         "Use target_language for the title when given, otherwise the actual language of the storyteller's transcript, including natural Hinglish if code-mixed.",
         {"excerpts": context["excerpts"], "memory": [clip["text"] for clip in context["clips"]],
          "target_language": language_hint(context)}, ScenePlan,

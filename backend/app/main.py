@@ -158,7 +158,17 @@ def list_stories(request: Request, response: Response) -> dict:
     with connection() as db:
         owner = collection(request, response, db)
         rows = db.execute("SELECT id, template_id, language, created_at FROM stories WHERE collection_id = ? ORDER BY created_at DESC", (owner,))
-        return {"ok": True, "data": [dict(row) for row in rows]}
+        memories = []
+        for row in rows.fetchall():
+            story = dict(row)
+            try:
+                board = current_storyboard(db, story["id"], transcript_context(db, story["id"]))
+            except HTTPException:
+                board = None
+            story["title"] = board["title"] if board else None
+            story["comic_ready"] = bool(board and board["approved"])
+            memories.append(story)
+        return {"ok": True, "data": memories}
 
 
 @app.post("/api/stories", status_code=201)
