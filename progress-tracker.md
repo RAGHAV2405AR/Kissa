@@ -1,0 +1,121 @@
+# Progress Tracker
+
+## Current Phase
+- Part 1 local implementation working; remote deployment and art consistency experiment pending
+
+## Current Goal
+- Complete Part 1: foundation and approved homepage, with a time-boxed art feasibility test.
+
+## Completed
+- Context audit: clarified recurring conversation, consent, publication, retries, and submission deadline.
+
+- Approved bright, scrapbook-inspired homepage with one Start a memory action, My memories navigation and illustrated recall templates. Friends and family have equal product priority.
+
+## In Progress
+- Part 1 local React/FastAPI build verified; draft creation and Hindi switch tested in the browser. Supabase schema supplied; local SQLite and an opaque HttpOnly collection cookie are used until hosted configuration is available. GitHub remote, hosting credentials and art consistency experiment remain pending.
+
+## Daily Build Plan
+
+Each part ends with a working, testable increment and at least one
+meaningful commit pushed to the public GitHub repository that day.
+Multiple smaller commits are fine. Never include credentials or personal media.
+
+### Part 1 — Dec 25: Foundation and approved website
+
+- [x] Initialize repository, gitignore, environment examples, React/Vite
+      and FastAPI scaffold, database schema, private collection session.
+- [x] Build the approved responsive homepage, header, How it works,
+      My memories empty state, Hindi/English toggle and three recall templates.
+- [x] Connect Start a memory and template selection to the consent screen.
+- [ ] Deploy frontend and backend; check the live URL on a phone.
+- [ ] Time-box a separate character consistency experiment to 60 minutes;
+      use consented or synthetic references and test four panels.
+- Check: homepage builds, navigation and template selection work at mobile
+  and desktop sizes, and backend health endpoint responds.
+- Suggested commit: `feat: scaffold Kissa and build approved homepage`
+
+### Part 2 — Dec 26: Voice recording and transcription
+
+- [ ] Implement consent, microphone capture, pause-based WAV clips,
+      IndexedDB pending queue, authenticated upload and retries.
+- [ ] Connect Saaras STT, persist raw transcripts and render editable text.
+- [ ] Implement My memories list and saved draft restoration.
+- Check: record 5–10 minutes on a real phone; stop, reload and confirm
+  acknowledged clips and edits are preserved. Test Hindi and Hinglish.
+- Suggested commit: `feat: capture and transcribe memories with Saaras`
+
+### Part 3 — Dec 27: AI conversation and approved storyboard
+
+- [ ] Use Sarvam 105B to ask up to three context-aware follow-ups;
+      Bulbul reads them aloud and recorded answers join the transcript.
+- [ ] Generate 4–6 panel storyboard, validate exact caption sources,
+      enable editing and explicit approval.
+- [ ] Save a suggested next conversation prompt and optional date.
+- Check: both friend and family examples generate relevant follow-ups;
+  invalid captions are rejected and transcript edits invalidate approval.
+- Suggested commit: `feat: add AI follow-ups and verified storyboards`
+
+### Part 4 — Dec 28: Comics and listening keepsakes
+
+- [ ] Implement optional character photos, reference sheets, panel rendering
+      and single-panel redraw with budget limits and fallback layout.
+- [ ] Render approved captions and bubbles; create A4 print layout and QR.
+- [ ] Implement explicit publication, read-only listening page with original
+      voice, revocation and story deletion.
+- Check: an approved memory prints, its QR opens on another phone and plays
+  original audio, and the fallback works if image generation fails.
+- Suggested commit: `feat: generate illustrated keepsakes and voice QR links`
+
+### Part 5 — Dec 29: Release and submission
+
+- [ ] Complete one real friend story and one real family story end to end;
+      verify Hindi readability, retry behavior, mobile navigation and privacy.
+- [ ] Fix release-blocking bugs; verify production deployment and build.
+- [ ] Prepare README, screenshots, 90-second demo and submission package.
+- [ ] Push final verified commit and submit by 9 PM IST.
+- [ ] Stretch: monthly compilation only after core demo and submission
+      package are ready; verify chronological ordering if shipped.
+- Check: live link and public repository work, printed QR scans, demo
+  shows real Sarvam-powered flow.
+- Suggested commit: `release: finalize Kissa hackathon demo`
+
+Official deadline: midnight at the start of Dec 30, 2026 (IST).
+Get Sarvam and image API credentials during Part 1 and confirm any open
+hackathon rules. Each day, run applicable checks, update this tracker,
+commit and push the verified changes, and report progress for leaderboard points.
+
+Daily: prepare public repo commits and progress updates. Social posts and
+leaderboard form submission require the builder to authorize or complete.
+Official FAQ: https://www.sarvam.ai/year-end-hackathon/faq
+Official overview: https://www.sarvam.ai/year-end-hackathon
+Leaderboard is 10% of final score; prioritize working demo for the 90%
+judged review. Official FAQ states 1,000 hackathon credits.
+
+## Cut List (in this order, if behind)
+0. Monthly book, then the language switch
+1. Follow-ups become 2 fixed questions, still spoken by Bulbul
+2. Photos become text descriptions of each character
+3. Six panels become four; if image generation fails, ship the text-and-photo keepsake
+
+Never cut: the teller's real voice, approved captions, the printed page,
+explicit sharing consent and the next conversation prompt.
+
+## Open Questions
+- Is a non-Sarvam image model allowed?
+- May setup or testing happen before Dec 25?
+- Which languages will the friend and family participants use?
+- Do the participants agree to photos going to the image provider and
+  to showing the story in a public demo?
+- Team or solo?
+
+## Architecture Decisions
+- Python (FastAPI) backend, JavaScript (React) frontend: the
+  builder's choice.
+- Short WAV clips instead of batch STT: 30s sync limit, and clips
+  map to panels.
+- No login: saves a day; edit cookie plus random share token.
+- Browser print instead of a PDF library: reliable Devanagari.
+- Text overlaid by the app: image models can garble Hindi.
+
+## Session Notes
+- Specifications reviewed and revised. Part 1 application source is now in frontend/ and backend/. Local production build and browser consent-to-library flow passed. Public deployment and GitHub push require the destination/configuration.

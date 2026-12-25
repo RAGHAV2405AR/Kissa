@@ -1,0 +1,111 @@
+# Kissa
+
+## Overview
+
+Kissa turns spoken memories shared with friends and family into a comic book
+you can hear. Someone tells a story in Hindi or Hinglish, answers a
+few spoken follow-ups, adds photos of the people in it, and gets a
+printable book. A QR code plays the story in the teller's real voice.
+Built for the Sarvam Year-End Hackathon (Dec 25-30, 2026), track:
+Call Family More. The hackathon track is a submission category; the product serves friends and family equally.
+
+"The teller" means whoever is speaking: a friend, classmate, teammate, parent, grandparent,
+sibling or other loved one. Never hardcode a relationship in UI or prompts.
+
+## Product direction
+
+Kissa gives people a reason to reconnect with friends and family every week: ask
+one meaningful question, listen together, and preserve one memory as a
+shareable, illustrated keepsake. The original voice is the centerpiece.
+The first use must feel rewarding and naturally lead to the next call.
+
+- Home has one Start a memory button and a What's your story? section with illustrated memory templates. Each template opens a relevant prompt to help recall a real event. Users can also start freely.
+- Initial templates: A trip to remember, The college days, A moment that made you laugh. Offer additional relationship-neutral prompts over time.
+- After the call, record a memory with the teller's explicit consent.
+  Kissa does not intercept or automatically record phone calls.
+- The finished keepsake suggests a next question grounded in the
+  approved memory, with an editable date for the next conversation.
+- A private keepsake link enables listening together later.
+
+## Goals
+
+1. One real memory goes from the end of recording to a printed
+   page in under 10 minutes.
+2. Recurring characters are recognizable across panels through consistent
+   illustrated features, clothing, and approved reference sheets.
+3. All narration is the speaker's own words.
+4. Use three Sarvam products: speech-to-text, chat, text-to-speech.
+
+## Core User Flow
+
+The app is Kissa; the story collection is available under "My memories".
+Flow: Start a memory or select a template, tell, stop, follow-up questions, approve, book.
+Stories are saved, and a month's stories can become one book.
+
+1. A person creates a story, for family or friends, and the teller
+   speaks into the phone.
+2. The teller gives consent, taps record and tells the memory.
+3. Kissa asks up to 3 follow-ups aloud; the teller answers or skips each.
+4. Kissa picks the key moments as a book of 4-6 panels; the teller edits and approves them.
+5. Add one photo of each main person (optional).
+6. Kissa draws character sheets, then the panels.
+7. Print the book (or saves as PDF); scanning the QR opens
+   a listening page with the teller's voice.
+
+## Features
+
+### My memories and monthly book (monthly compilation is a stretch goal)
+- Every story is saved and listed by month recorded
+- "Make this month's book" combines that month's approved stories,
+  ordered by when the events happened (year or age), not when
+  recorded; the order can be changed by hand
+- Kissa asks "when was this?"; an unknown date is placed by hand
+
+### Language
+- Hindi / English switch for the app's own text
+- Story captions stay in the speaker's own words
+
+### Telling
+- Recording with automatic cuts at pauses
+- Transcript shown in large text, editable
+- Follow-up questions spoken aloud
+
+### Comic
+- Book per story: cover, 2 story pages of 2-3 panels, back page
+  with the QR code
+- Storyboard approval before any image is drawn
+- Redraw a single panel
+- Speech bubbles and captions drawn by the app, not the image model
+
+### Keepsake
+- A4 print layout
+- QR code to a listening page
+
+## Scope
+
+### In Scope
+- Hindi and Hinglish
+- Family and friends stories, one teller each, many stories, one short book each
+- Story library; monthly book is a stretch goal after the core flow passes
+- Hindi / English switch
+- Phone browser for recording, any browser for printing
+
+### Future Scope
+
+Not part of the hackathon build.
+
+- Accounts and login
+- Several people adding to the same story (group mode)
+- Animation, video, voice cloning
+- Family trees, payments
+- Automatic month-end release
+
+## Success Criteria
+
+1. A 5 to 10 minute Hindi recording produces an editable transcript.
+2. Every narration caption is an exact slice of that transcript.
+3. A book of cover, 2 story pages and back page prints on A4 with readable Devanagari.
+4. The QR code plays the original audio on a second phone.
+5. At least one friend-centered story and one family-centered story have completed the flow, including choosing a next conversation question and date.
+6. The next question and date survive a reload, and QR playback works without edit access.
+7. If art generation fails, the approved story can still be printed with a designed text-and-photo layout.

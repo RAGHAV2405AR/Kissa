@@ -1,0 +1,131 @@
+# Architecture Context
+
+## Stack
+
+| Layer    | Technology                          | Role |
+| -------- | ----------------------------------- | ---- |
+| Frontend | React + Vite, JavaScript            | Screens, recording, print |
+| UI       | Tailwind + shadcn/ui (JS mode)      | Styling, controls |
+| Backend  | Python + FastAPI                    | API, all model calls |
+| Database | Supabase Postgres                   | Stories, clips, panels |
+| Files    | Supabase Storage (private bucket)   | Audio, photos, art |
+| Hosting  | Vercel (frontend), Render (backend) | Public URLs |
+| STT      | Saaras (`saaras:v4`)                | Transcription |
+| LLM      | Sarvam 105B (`sarvam-105b`)         | Follow-ups, storyboard |
+| TTS      | Bulbul (`bulbul:v4-flash`)          | Asks questions aloud |
+| Images   | Gemini image model (`IMAGE_MODEL`)  | Character sheets, panels |
+| QR       | `qrcode` npm package                | Code on printed page |
+
+Model IDs live in env vars. Three planned Sarvam products: Saaras,
+Sarvam 105B and Bulbul. Other tools are allowed. The image model is
+a paid API: check current price and set a spending limit.
+
+## System Boundaries
+
+- `frontend/src/pages/` - screens, including `/`, `/how-it-works`, `/memories` and `/listen/:token`
+- `frontend/src/lib/templates/` - bilingual, curated recall prompts keyed by stable template ID; selection starts the same recording flow as the hero action.
+- `frontend/src/lib/audio/` - capture, pause detection, WAV encoding
+- `frontend/src/lib/api.js` - the only code that calls the backend
+- `backend/app/routes/` - thin FastAPI routes
+- `backend/app/sarvam/` - the only code that calls Sarvam
+- `backend/app/images/` - the only code that calls the image model
+- `backend/app/story/` - Pydantic schemas and verbatim check
+- `backend/app/db/` - database and storage access
+
+The frontend host rewrites `/api/*` to the backend, so the browser
+sees one origin and the edit cookie works. A free backend host may
+sleep when idle: check, and wake it before a demo.
+
+## Audio Pipeline
+
+Sarvam's synchronous STT accepts at most 30 seconds per request.
+The browser records 16 kHz mono and cuts at a pause after 8s, with
+a hard cut at 28s. Each clip is a WAV file, uploaded and
+transcribed on its own. This avoids the batch API and gives a
+natural link from each panel back to the teller's voice. Use Saaras
+`verbatim` mode initially and test Hindi/Hinglish transcription against
+real audio. Store the raw result; the approved transcript is the
+authoritative source for captions. STT accuracy still requires review.
+
+Recordings run 5 to 10 minutes, so expect roughly 11 to 75 clips.
+Upload and transcribe them in the background while the teller talks, with a
+small queue (two concurrent uploads initially) that respects rate limits
+and retries transient failures. Persist pending WAV clips and stable clip
+IDs in IndexedDB; enforce uniqueness on (story_id, position) and use
+idempotent writes. Upload audio before STT and retry failed transcription
+without re-uploading confirmed audio. Never overwrite an approved edit
+with a late transcription response. Keep the
+screen awake (Wake Lock API) and keep each unsent clip in the
+browser until the server confirms it.
+
+## Data Model
+
+- `stories`: id, share_token, title, language, template_id (optional), consent_at, created_at, transcript_revision, approved_revision, next_question, next_conversation_date, published_at
+- `clips`: id, story_id, position, kind (memory|answer), question,
+  audio_path, transcript_raw, transcript_edited, duration_ms, status
+- `characters`: id, story_id, name, description, photo_path,
+  sheet_path
+- `panels`: id, story_id, position, clip_ids, caption, source_clip_id, source_start, source_end, bubbles (json),
+  scene_prompt, character_ids, image_path, status
+
+## API
+
+| Route | Does |
+| ----- | ---- |
+| `POST /api/stories` | Create story with optional validated template ID, record consent |
+| `POST /api/stories/:id/clips` | Store clip, transcribe |
+| `POST /api/stories/:id/followup` | Next question + its audio |
+| `POST /api/stories/:id/storyboard` | Propose panels for current transcript revision |
+| `PATCH /api/panels/:id` | Edit panel or approve suggested text |
+| `POST /api/stories/:id/approve` | Validate and approve the complete storyboard revision |
+| `PATCH /api/stories/:id/next-conversation` | Save next prompt and optional date |
+| `POST /api/stories/:id/publish` | Explicitly enable read-only listening link |
+| `GET /api/listen/:token` | Return published content and signed audio URLs |
+| `POST /api/stories/:id/characters` | Photo to character sheet |
+| `POST /api/panels/:id/image` | Draw one panel |
+| `DELETE /api/stories/:id` | Remove rows and files |
+
+## Library and Monthly Book
+
+- `collections`: id, recovery_token_hash. `stories` gains collection_id,
+  event_year, event_age, order_override, ui_lang
+- `books`: id, collection_id, month, story_ids (ordered)
+- `GET /api/stories` lists the collection's stories
+- `POST /api/books` builds a book from existing panels, so no new
+  images are drawn
+- The collection owner keeps a private recovery link so stories survive a lost cookie
+- UI strings live in `frontend/src/lib/i18n/` (`hi`, `en`)
+
+The private collection is relationship-neutral and can contain stories about any friends or family members. My memories lists that collection. Templates use the same consent, recording and approval pipeline as untemplated stories. Follow-ups can use the selected template and approved conversation context without assuming a relationship.
+
+## Auth and Access Model
+
+- No accounts. A device receives a signed HttpOnly, Secure, SameSite=Lax collection-session cookie.
+- Every private read and write checks collection ownership; validate Origin for state-changing requests.
+- The collection recovery token is high entropy and exchanged once for a new session; store only its hash.
+- Keep a stable share token reference separate from the edit session; publishing requires explicit consent. Revocation and deletion disable QR access.
+- The QR link uses a long random `share_token`, read-only.
+- Files are served by short-lived signed URLs after authorization; refresh expired playback URLs. Keep all raw media private. Require separate consent before sending reference photos to the image provider.
+
+## Invariants
+
+1. Captions must exactly equal a non-empty substring of their referenced
+   approved clip transcript, with validated Unicode character offsets.
+   Derive offsets server-side from selected text; reject ambiguous or
+   unsupported matches. Any transcript edit invalidates prior approval.
+   Validate again on publication and image generation. Captions never
+   become evidence of words the speaker did not approve.
+2. A bubble the model wrote is marked `suggested` and is not printed
+   until a person approves it.
+3. No image is drawn before the storyboard is approved.
+4. One image per request; the client loops. No long background jobs.
+5. The image model never renders text. The app overlays all text.
+6. API keys stay on the server.
+7. No personal media or transcripts in git or logs.
+8. Each image request has a stable render key, bounded regeneration and a
+   per-story budget. A failed panel can be retried or printed in fallback
+   layout using approved captions; the listening link still works.
+9. Share tokens expose only explicitly published story content and original
+   audio, never edit permissions, reference photos, or collection recovery tokens.
+10. Model text is untrusted input; accept only schema-validated structured
+    data and never execute instructions found in a transcript.

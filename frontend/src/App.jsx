@@ -1,0 +1,91 @@
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
+import { templates } from './templates';
+import { request } from './api';
+
+const content = {
+  en: { how:'How it works', memories:'My memories', headline:'Good times. Great stories.', subtitle:'Turn conversations with friends and loved ones into comics you can hear.', start:'Start a memory', stories:'What’s your story?', pick:'Pick a prompt to bring a memory back.', consent:'Before we begin', consentText:'Ask the storyteller if they agree to have this memory recorded and used to create a comic.', agree:'The storyteller agrees to recording and creating a comic.', continue:'Save and continue', empty:'Your stories will live here.', emptyText:'Start with a moment you share with a friend or a family member.', steps:['Tell a memory in your own voice.', 'Answer a few questions and approve your story.', 'Read your illustrated keepsake and hear the original voice.'], saved:'Your memory draft is ready.', next:'Recording arrives in Part 2.', retry:'Try again', error:'Could not connect. Please try again.', free:'Tell us about a moment you still remember.', draft:'Draft', loading:'Loading memories…' },
+  hi: { how:'कैसे काम करता है', memories:'मेरी यादें', headline:'अच्छे पल। शानदार कहानियाँ।', subtitle:'दोस्तों और अपनों के साथ बातचीत को ऐसी कॉमिक्स में बदलें जिन्हें आप सुन सकें।', start:'याद शुरू करें', stories:'आपकी कहानी क्या है?', pick:'अपनी याद ताज़ा करने के लिए एक सवाल चुनें।', consent:'शुरू करने से पहले', consentText:'कहानी सुनाने वाले से पूछें कि क्या वे रिकॉर्डिंग और कॉमिक बनाने से सहमत हैं।', agree:'कहानी सुनाने वाला रिकॉर्डिंग और कॉमिक बनाने के लिए सहमत है।', continue:'सहेजें और आगे बढ़ें', empty:'आपकी कहानियाँ यहाँ मिलेंगी।', emptyText:'किसी दोस्त या परिवार के सदस्य के साथ बिताए पल से शुरू करें।', steps:['अपनी आवाज़ में एक याद सुनाएँ।','कुछ सवालों के जवाब दें और कहानी मंज़ूर करें।','अपनी कॉमिक पढ़ें और असली आवाज़ सुनें।'], saved:'आपकी याद का ड्राफ़्ट तैयार है।', next:'रिकॉर्डिंग भाग 2 में आएगी।', retry:'फिर कोशिश करें', error:'कनेक्ट नहीं हो पाया। फिर कोशिश करें।', free:'कोई ऐसा पल बताइए जो आज भी याद है।', draft:'ड्राफ़्ट', loading:'यादें लोड हो रही हैं…' }
+};
+
+function Home({ text, lang }) {
+  return <main className="home">
+    <section className="hero">
+      <div className="hero-copy">
+        <h1>{lang === 'en' ? <>Good times.<br/>Great <span className="underlined">stories.</span></> : text.headline}</h1>
+        <p>{text.subtitle}</p>
+        <Link className="primary" to="/start">{text.start}<span aria-hidden="true">→</span></Link>
+      </div>
+      <div className="collage" role="img" aria-label="Friends laughing over tea, a road trip, a family conversation and an illustrated comic"/>
+    </section>
+    <section className="prompts" aria-labelledby="prompts-heading">
+      <h2 id="prompts-heading">{text.stories}<span className="spark" aria-hidden="true">✦</span></h2>
+      <p>{text.pick}</p>
+      <div className="template-grid">
+        {templates.map(template => <Link className="template" key={template.id} to={'/start?template=' + template.id}>
+          <div aria-hidden="true" className={'template-art ' + template.id}/>
+          <div className="template-copy"><strong>{template[lang]}</strong><span aria-hidden="true">→</span></div>
+        </Link>)}
+      </div>
+    </section>
+  </main>;
+}
+
+function Start({ text, lang }) {
+  const [params] = useSearchParams();
+  const template = templates.find(item => item.id === params.get('template'));
+  const [agreed, setAgreed] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const navigate = useNavigate();
+  async function submit(event) {
+    event.preventDefault();
+    setPending(true); setError(false);
+    try {
+      await request('/stories', { method:'POST', body:JSON.stringify({ template_id:template?.id ?? null, language:lang, consent:agreed }) });
+      navigate('/memories?created=1');
+    } catch { setError(true); setPending(false); }
+  }
+  return <main className="inner"><Link className="back" to="/">← Kissa</Link>
+    <h1>{template ? template[lang] : text.start}</h1>
+    <p className="question">{template ? template.question[lang] : text.free}</p>
+    <form className="panel" onSubmit={submit}>
+      <h2>{text.consent}</h2><p>{text.consentText}</p>
+      <label className="checkbox"><input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)}/>{text.agree}</label>
+      {error && <p role="alert">{text.error}</p>}
+      <button className="primary" disabled={!agreed || pending}>{pending ? '…' : text.continue}</button>
+    </form>
+  </main>;
+}
+
+function Memories({ text, lang }) {
+  const [params] = useSearchParams();
+  const [stories, setStories] = useState(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    request('/stories').then(data => { if (active) setStories(data); }).catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [attempt]);
+  return <main className="inner"><h1>{text.memories}</h1>
+    {params.get('created') === '1' && <p className="notice" role="status">{text.saved} {text.next}</p>}
+    {error ? <><p role="alert">{text.error}</p><button className="primary" onClick={() => { setError(false); setAttempt(attempt + 1); }}>{text.retry}</button></> : stories === null ? <p role="status">{text.loading}</p> : stories.length ? <div className="memory-list">
+      {stories.map(story => <article className="panel" key={story.id}><h2>{templates.find(item => item.id === story.template_id)?.[lang] || text.start}</h2><p>{text.draft} · {new Date(story.created_at).toLocaleDateString(lang)}</p></article>)}
+    </div> : <div className="panel"><h2>{text.empty}</h2><p>{text.emptyText}</p><Link to="/start" className="primary">{text.start} →</Link></div>}
+  </main>;
+}
+
+export default function App() {
+  const [lang, setLang] = useState(() => localStorage.getItem('kissa-language') === 'hi' ? 'hi' : 'en');
+  const text = content[lang];
+  useEffect(() => { document.documentElement.lang = lang; localStorage.setItem('kissa-language', lang); }, [lang]);
+  return <>
+    <header><Link className="brand" to="/" aria-label="Kissa home"><span className="brand-mark" aria-hidden="true">•••</span>Kissa</Link>
+      <nav aria-label="Main navigation"><NavLink to="/how-it-works">{text.how}</NavLink><NavLink to="/memories">{text.memories}</NavLink>
+        <div className="languages"><button className={lang === 'en' ? 'selected' : ''} aria-pressed={lang === 'en'} onClick={() => setLang('en')}>English</button><span>/</span><button className={lang === 'hi' ? 'selected' : ''} aria-pressed={lang === 'hi'} onClick={() => setLang('hi')}>हिंदी</button></div>
+      </nav>
+    </header>
+    <Routes><Route path="/" element={<Home text={text} lang={lang}/>}/><Route path="/start" element={<Start text={text} lang={lang}/>}/><Route path="/memories" element={<Memories text={text} lang={lang}/>}/><Route path="/how-it-works" element={<main className="inner"><h1>{text.how}</h1><ol className="steps">{text.steps.map(step => <li className="panel" key={step}>{step}</li>)}</ol><Link className="primary" to="/start">{text.start} →</Link></main>}/><Route path="*" element={<Home text={text} lang={lang}/>}/></Routes>
+  </>;
+}
