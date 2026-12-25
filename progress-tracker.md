@@ -1,10 +1,10 @@
 # Progress Tracker
 
 ## Current Phase
-- Part 2 local implementation started; live transcription and real-phone recording validation pending
+- Part 2 local implementation working; live Saaras API verified. Real-phone recording validation pending.
 
 ## Current Goal
-- Validate Part 2 recording, reliable audio persistence and Saaras transcription with a configured key.
+- Validate Part 2 with a 5–10 minute real-phone Hindi/Hinglish recording.
 
 ## Completed
 - Context audit: clarified recurring conversation, consent, publication, retries, and submission deadline.
@@ -16,7 +16,8 @@
 - Local implementation commits: `90e949c` foundation, `61a90b3` redesign, `72da9b4` center introduction, `f075c43` creator bio, `0add72d` X link.
 
 ## In Progress
-- Part 2: recording screen, PCM WAV encoding, IndexedDB queue, authenticated upload, original-audio playback, transcript editing and draft reopening implemented. Production build, WAV unit smoke check and API tests with synthetic audio/mock transcription passed. Browser recording screen opened from a saved draft. Real microphone and live Saaras testing remain pending; no key configured.
+- Part 2: recording screen, PCM WAV encoding, IndexedDB queue, authenticated upload, original-audio playback, transcript editing and draft reopening implemented. Production build, WAV unit smoke check and API tests with synthetic audio/mock transcription passed. Browser recording screen opened from a saved draft. Real microphone testing remains pending.
+- Live Saaras V4 API succeeded using the Python SDK and synthetic spoken audio. Kissa's own upload, live transcription and reload endpoints also returned the expected transcript. The credential is configured in ignored backend/.env; real-phone recording remains pending.
 - Part 1 local React/FastAPI build verified; draft creation and Hindi switch tested in the browser. Supabase schema supplied; local SQLite and an opaque HttpOnly collection cookie are used until hosted configuration is available. GitHub origin is configured and the Part 1 code has been pushed. Hosting credentials and art consistency experiment remain pending.
 
 ## Daily Build Plan
@@ -47,7 +48,7 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 
 - [ ] Implement consent, microphone capture, pause-based WAV clips,
       IndexedDB pending queue, authenticated upload and retries.
-- [ ] Connect Saaras STT, persist raw transcripts and render editable text.
+- [x] Connect Saaras STT, persist raw transcripts and render editable text.
 - [x] Implement My memories list and saved draft restoration.
 - Check: record 5–10 minutes on a real phone; stop, reload and confirm
   acknowledged clips and edits are preserved. Test Hindi and Hinglish.
@@ -128,3 +129,4 @@ explicit sharing consent and the next conversation prompt.
 
 ## Session Notes
 - Specifications reviewed and revised. Part 1 application source is now in frontend/ and backend/. Local production build and browser consent-to-library flow passed. GitHub push completed at https://github.com/RAGHAV2405AR/Kissa. Public deployment requires hosting configuration.
+
