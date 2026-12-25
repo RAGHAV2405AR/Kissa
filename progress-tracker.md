@@ -63,7 +63,7 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 
 - [x] Use Sarvam 105B to ask up to three context-aware follow-ups;
       Bulbul reads them aloud and recorded answers join the transcript.
-- [x] Generate 4–6 panel storyboard, validate exact caption sources,
+- [x] Generate a single-panel storyboard, validate exact caption sources,
       enable editing and explicit approval.
 - [x] Save a suggested next conversation prompt and optional date.
 - [x] Verify live 105B question generation and structured storyboard output;
@@ -87,6 +87,10 @@ Multiple smaller commits are fine. Never include credentials or personal media.
       caption rejection and revision invalidation. Verified current real
       memory's Create storyboard button generated five Sarvam panels with
       approval available; left the real storyboard for the storyteller to approve.
+- [x] Revised per user feedback: exactly one panel per story, one representative
+      caption, one approval step. Previous multi-panel drafts reduce to one
+      grounded panel and need renewed review. Part 4 will render one illustration
+      on a printable page with QR code.
 - [ ] Real friend and family end-to-end review and extended recording test.
 - Check: both friend and family examples generate relevant follow-ups;
   invalid captions are rejected and transcript edits invalidate approval.
@@ -132,7 +136,7 @@ judged review. Official FAQ states 1,000 hackathon credits.
 0. Monthly book, then the language switch
 1. Follow-ups become 2 fixed questions, still spoken by Bulbul
 2. Photos become text descriptions of each character
-3. Six panels become four; if image generation fails, ship the text-and-photo keepsake
+3. If image generation fails, ship the text-and-photo keepsake
 
 Never cut: the teller's real voice, approved captions, the printed page,
 explicit sharing consent and the next conversation prompt.

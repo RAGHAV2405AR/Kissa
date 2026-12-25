@@ -51,15 +51,14 @@ def exact_excerpts(clips: list[dict]) -> list[dict]:
 
 
 def assemble_storyboard(plan: ScenePlan, excerpts: list[dict]) -> StoryboardProposal:
-    scenes = {note.excerpt_id: note.scene for note in plan.scenes}
-    panels = []
-    for excerpt in excerpts:
-        caption = excerpt["caption"]
-        scene = scenes.get(excerpt["excerpt_id"], "Illustrate the teller's described moment, using neutral details: " + caption)
-        panels.append(ProposedPanel(clip_id=excerpt["clip_id"], caption=caption,
-                                    source_start=excerpt["source_start"], source_end=excerpt["source_end"],
-                                    scene=scene))
-    return StoryboardProposal(title=plan.title, panels=panels, next_question=plan.next_question)
+    note = plan.scenes[0]
+    excerpt = next((item for item in excerpts if item["excerpt_id"] == note.excerpt_id), None)
+    if excerpt is None:
+        raise ValueError("The scene must reference an available excerpt")
+    panel = ProposedPanel(clip_id=excerpt["clip_id"], caption=excerpt["caption"],
+                          source_start=excerpt["source_start"], source_end=excerpt["source_end"],
+                          scene=note.scene)
+    return StoryboardProposal(title=plan.title, panels=[panel], next_question=plan.next_question)
 
 
 def fallback_storyboard(excerpts: list[dict], clips: list[dict]) -> StoryboardProposal:
@@ -74,11 +73,11 @@ def fallback_storyboard(excerpts: list[dict], clips: list[dict]) -> StoryboardPr
         "hinglish": "इस memory का कौन सा और moment आप share करना चाहेंगे?",
     }
     title = {"en": "A memory to keep", "hi": "एक यादगार पल", "hinglish": "एक यादगार memory"}[hint]
-    panels = [ProposedPanel(clip_id=item["clip_id"], caption=item["caption"],
-                            source_start=item["source_start"], source_end=item["source_end"],
-                            scene="Illustrate the moment described: " + item["caption"])
-              for item in excerpts]
-    return StoryboardProposal(title=title, panels=panels, next_question=questions[hint])
+    item = max(excerpts, key=lambda excerpt: len(excerpt["caption"]))
+    panel = ProposedPanel(clip_id=item["clip_id"], caption=item["caption"],
+                          source_start=item["source_start"], source_end=item["source_end"],
+                          scene="Illustrate the moment described: " + item["caption"])
+    return StoryboardProposal(title=title, panels=[panel], next_question=questions[hint])
 
 
 def validate_panels(proposal: StoryboardProposal, clips: list[dict]) -> list[dict]:

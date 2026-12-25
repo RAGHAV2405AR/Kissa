@@ -84,15 +84,13 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
   visible success feedback; retry missing transcription within that recording.
 - Follow-up section: show up to three personalized questions, cached voice
   playback, answer recording guidance and answer/skip controls.
-- Storyboard review: display 4–6 panels (fewer for very short memories) with caption, referenced recording
+- Storyboard review: display one illustration for the entire story with caption, referenced recording
   text and editable scene notes. Include next conversation question and date;
   offer one explicit approve action and a saved approval state. If AI notes
   are unavailable, explain the editable starter draft. Resume unapproved
   storyboards directly in review mode.
-- Storyboard: vertical list of panel cards, edit in place
-- Print: A4 portrait, one book page per sheet: cover, two story pages
-  of 2-3 panels with varied sizes, back page with QR. 3px ink
-  borders. Print CSS hides all app controls.
+- Print: one A4 portrait keepsake per story with title, illustration,
+  caption and QR. Print CSS hides all app controls.
 
 ## Copy
 

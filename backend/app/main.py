@@ -425,8 +425,17 @@ def current_storyboard(db: sqlite3.Connection, story_id: str, clips: list[dict])
     row = db.execute("SELECT * FROM storyboards WHERE story_id = ?", (story_id,)).fetchone()
     if not row or row["revision"] != revision(clips):
         return None
-    return {**json.loads(row["proposal"]), "revision": row["revision"],
-            "approved": bool(row["approved"]), "next_date": row["next_date"]}
+    proposal = json.loads(row["proposal"])
+    approved = bool(row["approved"])
+    if len(proposal["panels"]) != 1:
+        if not proposal["panels"]:
+            return None
+        proposal["panels"] = [max(proposal["panels"], key=lambda panel: len(panel["caption"]))]
+        approved = False
+        db.execute("UPDATE storyboards SET proposal = ?, approved = 0 WHERE story_id = ?",
+                   (json.dumps(proposal, ensure_ascii=False), story_id))
+    return {**proposal, "revision": row["revision"],
+            "approved": approved, "next_date": row["next_date"]}
 
 
 @app.get("/api/stories/{story_id}/storyboard")
@@ -459,8 +468,6 @@ def generate_storyboard(story_id: UUID, request: Request) -> dict:
         plan = chat.storyboard({"clips": clips, "excerpts": [
             {"excerpt_id": item["excerpt_id"], "caption": item["caption"]} for item in excerpts]})
         proposal = assemble_storyboard(plan, excerpts)
-        if {note.excerpt_id for note in plan.scenes} != {item["excerpt_id"] for item in excerpts}:
-            generation_mode = "partial"
     except Exception as exc:
         logger.warning("Storyboard provider response unavailable or invalid: %s", type(exc).__name__)
         proposal = fallback_storyboard(excerpts, clips)

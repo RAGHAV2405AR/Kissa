@@ -31,8 +31,8 @@ The first use must feel rewarding and naturally lead to the next call.
 
 1. One real memory goes from the end of recording to a printed
    page in under 10 minutes.
-2. Recurring characters are recognizable across panels through consistent
-   illustrated features, clothing, and approved reference sheets.
+2. People in the single story illustration are recognizable through
+   consistent illustrated features, clothing, and approved reference photos.
 3. All narration is the speaker's own words.
 4. Use three Sarvam products: speech-to-text, chat, text-to-speech.
 
@@ -46,9 +46,9 @@ Stories are saved, and a month's stories can become one book.
    speaks into the phone.
 2. The teller gives consent, taps record and tells the memory.
 3. Kissa asks up to 3 follow-ups aloud; the teller answers or skips each.
-4. Kissa selects exact transcript excerpts for a book of 4-6 panels when enough text is available (fewer for very short memories); Sarvam 105B describes the illustrations and the teller edits and approves them.
+4. Kissa creates one illustrated panel per story. Sarvam 105B chooses a representative exact transcript excerpt and describes one unified scene; the teller edits and approves it.
 5. Add one photo of each main person (optional).
-6. Kissa draws character sheets, then the panels.
+6. Kissa draws the single story illustration using the approved character references.
 7. Print the book (or saves as PDF); scanning the QR opens
    a listening page with the teller's voice.
 
@@ -71,8 +71,7 @@ Stories are saved, and a month's stories can become one book.
 - Follow-up questions spoken aloud
 
 ### Comic
-- Book per story: cover, 2 story pages of 2-3 panels, back page
-  with the QR code
+- One A4 keepsake per story with a title, single illustration, approved caption and QR code.
 - Storyboard approval before any image is drawn
 - Redraw a single panel
 - Speech bubbles and captions drawn by the app, not the image model
@@ -104,7 +103,7 @@ Not part of the hackathon build.
 
 1. A 5 to 10 minute Hindi recording produces an editable transcript.
 2. Every narration caption is an exact slice of that transcript.
-3. A book of cover, 2 story pages and back page prints on A4 with readable Devanagari.
+3. A one-panel story keepsake prints on A4 with readable Devanagari.
 4. The QR code plays the original audio on a second phone.
 5. At least one friend-centered story and one family-centered story have completed the flow, including choosing a next conversation question and date.
 6. The next question and date survive a reload, and QR playback works without edit access.

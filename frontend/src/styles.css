@@ -149,7 +149,7 @@ html[lang="hi"] .hero h1 { font-size: clamp(44px, 7vw, 100px); line-height: 1.06
 .story-flow h2 { font: 800 36px/1.1 var(--display); margin-top: 32px; }
 .followup-question + .followup-question { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 20px; }
 .followup-question audio { width: 100%; max-width: 450px; display: block; margin: 12px 0; }
-.storyboard-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.storyboard-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .storyboard-panel { margin: 0; min-width: 0; }
 .storyboard-panel h3 { margin-top: 0; }
 .storyboard-title label, .storyboard-panel label { display: block; font-weight: 700; margin: 12px 0; }

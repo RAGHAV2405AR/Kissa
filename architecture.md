@@ -140,8 +140,11 @@ Roman-script Hindi and mixed Hindi/English input are supported.
 Storyboard generation selects exact, ordered transcript spans before the
 model request. Sarvam 105B supplies illustration notes indexed by excerpt
 ID plus the title and next question. The backend assembles captions directly
-from those spans and verifies their offsets. It creates four to six panels
-when sufficient text is available and fewer for very short memories.
+from those spans and verifies their offsets. Each story has exactly one
+illustrated panel, with one representative source excerpt selected by
+Sarvam 105B. Prior multi-panel drafts are reduced to one existing grounded
+panel and require fresh approval. The full transcript and original voice
+remain available in the story.
 An invalid or unavailable provider response produces an explicitly labeled
 editable starter draft with verified captions; no automatic extra paid
 request is made.

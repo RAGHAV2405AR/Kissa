@@ -8,13 +8,13 @@ const copy = {
     title: 'Your storyboard', caption: 'Exact transcript excerpt', source: 'Source recording', scene: 'Illustration notes',
     approve: 'Approve storyboard', approved: 'Storyboard approved. Your comic is ready for the illustration step.',
     next: 'Next conversation', date: 'Optional date', question: 'Question', wait: 'Working…',
-    review: 'Review every panel. Captions must be exact excerpts from the saved transcript.',
+    review: 'Review the single illustration for your story. Its caption must be an exact excerpt from your saved transcript.',
     prompt: 'Record your answer using the recording controls above, or skip the question.',
     unavailable: 'Could not complete this action. Check your transcript and try again.',
     ready: 'Record a memory and save the transcript to begin.',
     fallback: 'A verified draft is ready. Some illustration notes use your transcript because AI scene generation was unavailable. You can edit them before approval.',
     pending: 'Answer or skip your current question before creating the storyboard.',
-    edit: 'Edit storyboard', panel: 'Panel', titleLabel: 'Book title', answered: 'Answered', skipped: 'Skipped',
+    edit: 'Edit storyboard', panel: 'Your story illustration', titleLabel: 'Book title', answered: 'Answered', skipped: 'Skipped',
   },
   hi: {
     followups: 'कुछ और बताइए', ask: 'अगला सवाल पूछें', answer: 'जवाब पूरा करें', skip: 'सवाल छोड़ें',
@@ -22,13 +22,13 @@ const copy = {
     title: 'आपका स्टोरीबोर्ड', caption: 'लिखित बातचीत का सटीक हिस्सा', source: 'मूल रिकॉर्डिंग', scene: 'चित्र का विवरण',
     approve: 'स्टोरीबोर्ड मंज़ूर करें', approved: 'स्टोरीबोर्ड मंज़ूर है। आपकी कॉमिक चित्र बनाने के लिए तैयार है।',
     next: 'अगली बातचीत', date: 'वैकल्पिक तारीख़', question: 'सवाल', wait: 'कृपया रुकें…',
-    review: 'हर पैनल जाँचें। कैप्शन सहेजी गई बातचीत के सटीक हिस्से होने चाहिए।',
+    review: 'अपनी कहानी का एक चित्र जाँचें। कैप्शन सहेजी गई बातचीत का सटीक हिस्सा होना चाहिए।',
     prompt: 'ऊपर रिकॉर्डिंग बटन से जवाब दें, या सवाल छोड़ें।',
     unavailable: 'यह काम पूरा नहीं हो सका। बातचीत जाँचकर फिर प्रयास करें।',
     ready: 'शुरू करने के लिए याद रिकॉर्ड करें और सभी हिस्सों की बातचीत सहेजें।',
     fallback: 'सटीक कैप्शन वाला ड्राफ़्ट तैयार है। एआई चित्र विवरण उपलब्ध न होने पर कुछ विवरण आपकी बातचीत से बनाए गए हैं। मंज़ूरी से पहले उन्हें बदल सकते हैं।',
     pending: 'स्टोरीबोर्ड बनाने से पहले मौजूदा सवाल का जवाब दें या उसे छोड़ें।',
-    edit: 'स्टोरीबोर्ड बदलें', panel: 'पैनल', titleLabel: 'किताब का नाम', answered: 'जवाब दिया', skipped: 'छोड़ दिया',
+    edit: 'स्टोरीबोर्ड बदलें', panel: 'आपकी कहानी का चित्र', titleLabel: 'किताब का नाम', answered: 'जवाब दिया', skipped: 'छोड़ दिया',
   },
 };
 
@@ -148,7 +148,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled }) {
       </div>
       <div className="storyboard-grid">
         {board.panels.map((panel, index) => <article className="panel storyboard-panel" key={index}>
-          <h3>{text.panel} {index + 1}</h3>
+          <h3>{text.panel}</h3>
           <label>{text.source}<select disabled={!editing || locked} value={panel.clip_id} onChange={event => updatePanel(index, 'clip_id', event.target.value)}>
             {clips.map((clip, index) => <option key={clip.id} value={clip.id}>{text.source} {index + 1}</option>)}
           </select></label>

@@ -38,7 +38,7 @@ conversational assistance and storyboards, and Bulbul for spoken prompts.
 **Status:** Implemented in Part 3 and verified with live synthetic-data requests.
 
 - Understand the storyteller's approved transcript and ask relevant follow-up questions about people, places, events and emotions.
-- Propose visual scene descriptions and a title for four to six comic panels (fewer for very short memories).
+- Propose one unified illustration, a representative caption and a title for each story.
 - Work with exact narration excerpts selected and verified by Kissa from the saved transcript.
 - Suggest a question for the next conversation with a friend or family member.
 
