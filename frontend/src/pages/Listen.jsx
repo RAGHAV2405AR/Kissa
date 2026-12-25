@@ -8,6 +8,7 @@ export default function Listen({ lang }) {
   const [failed, setFailed] = useState(false);
   const hi = lang === 'hi';
   useEffect(() => {
+    window.scrollTo(0, 0);
     let active = true;
     setFailed(false);
     setMemory(null);
