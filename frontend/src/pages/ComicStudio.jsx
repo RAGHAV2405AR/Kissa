@@ -55,7 +55,7 @@ export default function ComicStudio({ lang }) {
       const scale = Math.min(190 / canvas.width, 277 / canvas.height);
       const width = canvas.width * scale;
       const height = canvas.height * scale;
-      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - width) / 2, (297 - height) / 2, width, height);
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (210 - width) / 2, (297 - height) / 2, width, height, undefined, 'SLOW');
       pdf.save((book.title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().slice(0, 80) || 'Kissa') + '.pdf');
     } catch { setError(wording('Could not export the comic. Please try again.', 'कॉमिक डाउनलोड नहीं हुई। फिर कोशिश करें।')); }
     finally { setBusy(''); }
