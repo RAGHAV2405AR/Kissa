@@ -32,7 +32,7 @@ create table if not exists followups (
   story_id uuid not null references stories(id) on delete cascade,
   position integer not null check (position >= 0 and position < 3),
   question text not null,
-  language text not null check (language in ('en','hi')),
+  language text not null check (language in ('en','hi','hinglish')),
   start_position integer not null,
   status text not null check (status in ('pending','answered','skipped')),
   audio_path text,
@@ -47,6 +47,9 @@ create table if not exists storyboards (
 );
 alter table followups enable row level security;
 alter table storyboards enable row level security;
+alter table followups drop constraint if exists followups_language_check;
+alter table followups add constraint followups_language_check
+  check (language in ('en','hi','hinglish'));
 
 alter table clips add column if not exists recording_id uuid;
 create table if not exists recording_edits (

@@ -343,18 +343,17 @@ def list_followups(story_id: UUID, request: Request) -> dict:
 def create_followup(story_id: UUID, request: Request) -> dict:
     check_origin(request)
     with connection() as db:
-        story = owned_story(db, request, story_id.hex)
+        owned_story(db, request, story_id.hex)
         previous = followup_rows(db, story_id.hex)
         if previous and previous[-1]["status"] == "pending":
             return {"ok": True, "data": previous[-1]}
         if len(previous) >= 3:
             raise HTTPException(409, "Three follow-ups already completed")
         clips = transcript_context(db, story_id.hex)
-        language = story["language"]
         start = db.execute("SELECT MAX(position) FROM clips WHERE story_id = ?", (story_id.hex,)).fetchone()[0] + 1
     try:
-        question = chat.followup({"language": language, "clips": clips,
-                                  "previous_questions": [row["question"] for row in previous]}).question
+        result = chat.followup({"clips": clips,
+                                "previous_questions": [row["question"] for row in previous]})
     except Exception:
         raise HTTPException(503, "Follow-up generation unavailable. Please retry.")
     with connection() as db:
@@ -365,7 +364,7 @@ def create_followup(story_id: UUID, request: Request) -> dict:
             return {"ok": True, "data": current[-1]}
         question_id = uuid4().hex
         db.execute("INSERT INTO followups VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL)",
-                   (question_id, story_id.hex, len(previous), question, language, start))
+                   (question_id, story_id.hex, len(previous), result.question, result.language, start))
         return {"ok": True, "data": followup_rows(db, story_id.hex)[-1]}
 
 
@@ -443,16 +442,15 @@ def read_storyboard(story_id: UUID, request: Request) -> dict:
 def generate_storyboard(story_id: UUID, request: Request) -> dict:
     check_origin(request)
     with connection() as db:
-        story = owned_story(db, request, story_id.hex)
+        owned_story(db, request, story_id.hex)
         clips = transcript_context(db, story_id.hex)
         saved = current_storyboard(db, story_id.hex, clips)
         if saved:
             return {"ok": True, "data": saved}
         if any(row["status"] == "pending" for row in followup_rows(db, story_id.hex)):
             raise HTTPException(409, "Answer or skip the current question first")
-        language = story["language"]
     try:
-        proposal = chat.storyboard({"language": language, "clips": clips})
+        proposal = chat.storyboard({"clips": clips})
         panels = validate_panels(proposal, clips)
     except Exception:
         raise HTTPException(503, "A verified storyboard could not be generated. Please retry.")

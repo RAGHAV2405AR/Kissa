@@ -131,6 +131,12 @@ regenerated. Explicit approval saves the next question and optional date.
 Generated speech is only used for questions; the keepsake retains original
 recorded audio. Hosted table definitions are prepared in the Supabase schema.
 
+The conversation language is determined from the latest meaningful
+transcript, independent of the interface switch. Sarvam 105B returns a
+validated en, hi or hinglish label alongside the question. Bulbul selects
+the corresponding English, Hindi or Hindi-English conversational voice.
+Roman-script Hindi and mixed Hindi/English input are supported.
+
 ## Library and Monthly Book
 
 - `collections`: id, recovery_token_hash. `stories` gains collection_id,

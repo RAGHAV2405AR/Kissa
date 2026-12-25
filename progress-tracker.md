@@ -75,6 +75,10 @@ Multiple smaller commits are fine. Never include credentials or personal media.
       transcript per start/stop session, whole-recording save and confirmation.
       Synthetic two-chunk regression passed; current browser recording showed
       exactly one player and transcript and successful Save transcript.
+- [x] Language matching: detect the storyteller's English, Hindi or Hinglish
+      from the latest saved transcript instead of the interface language.
+      Live tests passed for English, native-script Hindi, mixed-script Hinglish,
+      Roman Hindi and Roman Hinglish; mixed-language Bulbul WAV verified.
 - [ ] Real friend and family end-to-end review and extended recording test.
 - Check: both friend and family examples generate relevant follow-ups;
   invalid captions are rejected and transcript edits invalidate approval.
