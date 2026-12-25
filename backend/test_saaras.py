@@ -15,3 +15,4 @@ with open(sys.argv[1], "rb") as audio:
     )
 
 print(response.transcript)
+print("Sarvam request ID:", response.request_id)

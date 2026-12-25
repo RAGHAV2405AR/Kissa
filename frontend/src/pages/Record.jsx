@@ -56,7 +56,7 @@ function ClipEditor({ clip, storyId, text, onUpdate }) {
     <h3>{text.clip} {clip.position + 1}</h3>
     <audio controls preload="none" src={'/api/stories/' + storyId + '/clips/' + clip.id + '/audio'}/>
     {clip.transcript_raw === null && <p className="clip-note">{text.unavailable}</p>}
-    <textarea aria-label={text.clip + ' ' + (clip.position + 1)} value={value}
+    <textarea aria-label={text.clip + ' ' + (clip.position + 1)} value={value} disabled={busy}
       onChange={event => { setValue(event.target.value); setDirty(true); }} rows={4}/>
     <div className="clip-actions">
       <button className="primary" disabled={busy || !dirty} onClick={() => action(false)}>{text.edit}</button>
@@ -78,7 +78,10 @@ export default function Record({ lang }) {
   const capture = useRef(null);
   const position = useRef(0);
   const uploads = useRef(Promise.resolve());
+  const pendingWrites = useRef(new Set());
   const mounted = useRef(true);
+  const failedStorage = useRef(new Map());
+  const queuedIds = useRef(new Set());
 
   function update(clip) {
     if (!mounted.current) return;
@@ -98,6 +101,7 @@ export default function Record({ lang }) {
         } catch (error) { if (attempt === 1) throw error; }
       }
       await removePending(clip.id);
+      failedStorage.current.delete(clip.id);
       update(result);
       setQueued(count => Math.max(0, count - 1));
       try { update(await request(path + '/transcribe', { method: 'POST' })); }
@@ -106,15 +110,24 @@ export default function Record({ lang }) {
   }
 
   function enqueue(clip) {
-    uploads.current = uploads.current.then(() => deliver(clip));
+    if (queuedIds.current.has(clip.id)) return;
+    queuedIds.current.add(clip.id);
+    uploads.current = uploads.current.then(async () => {
+      try { await deliver(clip); }
+      finally { queuedIds.current.delete(clip.id); }
+    });
   }
 
   async function retryPending() {
     setError('');
-    const pending = await pendingFor(storyId);
-    setQueued(pending.length);
-    for (const clip of pending) enqueue(clip);
-    await uploads.current;
+    try {
+      const pending = await pendingFor(storyId);
+      const combined = new Map(pending.map(clip => [clip.id, clip]));
+      for (const [id, clip] of failedStorage.current) combined.set(id, clip);
+      setQueued(combined.size);
+      for (const clip of combined.values()) enqueue(clip);
+      await uploads.current;
+    } catch { setError('saveFailed'); }
   }
 
   useEffect(() => {
@@ -151,14 +164,19 @@ export default function Record({ lang }) {
         const clip = { id: crypto.randomUUID(), storyId, position: position.current++, audio };
         setQueued(count => count + 1);
         // Persist immediately, independently of the network queue.
-        const saved = savePending(clip);
-        uploads.current = uploads.current.then(async () => {
-          try { await saved; }
-          catch { setError('saveFailed'); return; }
-          await deliver(clip);
+        const write = savePending(clip).then(() => enqueue(clip)).catch(() => {
+          failedStorage.current.set(clip.id, clip);
+          setError('saveFailed');
+          enqueue(clip);
         });
-        saved.catch(() => setError('saveFailed'));
+        pendingWrites.current.add(write);
+        write.finally(() => pendingWrites.current.delete(write));
       });
+      if (!mounted.current) {
+        await capture.current.stop();
+        capture.current = null;
+        return;
+      }
       setState('recording');
     } catch { setError('mic'); setState('ready'); }
   }
@@ -167,6 +185,7 @@ export default function Record({ lang }) {
     setState('saving');
     await capture.current?.stop();
     capture.current = null;
+    await Promise.all(pendingWrites.current);
     await uploads.current;
     if (mounted.current) setState('ready');
   }

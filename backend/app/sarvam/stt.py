@@ -1,7 +1,9 @@
 """Saaras SDK integration; provider credentials stay in the backend."""
 import os
+import logging
 from sarvamai import SarvamAI
 
+logger = logging.getLogger("uvicorn.error")
 
 def transcribe(audio: bytes) -> str:
     key = os.getenv("SARVAM_API_KEY")
@@ -14,4 +16,5 @@ def transcribe(audio: bytes) -> str:
         mode="verbatim",
         language_code="unknown",
     )
+    logger.info("Saaras transcription succeeded; request_id=%s", response.request_id)
     return response.transcript
