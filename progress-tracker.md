@@ -1,10 +1,10 @@
 # Progress Tracker
 
 ## Current Phase
-- Part 1 local implementation working; remote deployment and art consistency experiment pending
+- Part 2 implementation and local verification complete; extended real-phone recording and hosted deployment remain pending.
 
 ## Current Goal
-- Complete Part 1: foundation and approved homepage, with a time-boxed art feasibility test.
+- Validate Part 2 with a 5–10 minute real-phone Hindi/Hinglish recording.
 
 ## Completed
 - Context audit: clarified recurring conversation, consent, publication, retries, and submission deadline.
@@ -16,6 +16,11 @@
 - Local implementation commits: `90e949c` foundation, `61a90b3` redesign, `72da9b4` center introduction, `f075c43` creator bio, `0add72d` X link.
 
 ## In Progress
+- Part 2: recording screen, PCM WAV encoding, IndexedDB queue, authenticated upload, original-audio playback, transcript editing and draft reopening implemented. Production build, WAV unit smoke check and API tests with synthetic audio/mock transcription passed. Browser recording screen opened from a saved draft. User confirmed a real recorded clip in the local app; SQLite metadata confirms one completed 7.7-second transcription.
+- Live Saaras V4 API succeeded using the Python SDK and synthetic spoken audio. Kissa's own upload, live transcription and reload endpoints also returned the expected transcript. The credential is configured in ignored backend/.env; real-phone recording remains pending.
+- Five-minute synthetic regression: 12 clips / 300 seconds persisted, idempotent uploads, private access, oversized clip rejection, failed-transcription recovery, raw/edit preservation and reload verified. No personal audio or transcript exported for these checks.
+- Added provider request-ID logging and first-call output for dashboard usage reconciliation. Live request confirmed; dashboard billing/usage attribution remains unverified. User reported 1,100 available credits.
+- Part 2 pre-push review: production build and five-minute synthetic regression passed again without live provider calls. SDK automatic retries disabled to avoid repeat provider charges; manual transcription retries remain available. Enhanced secret check to recognize Sarvam's key format. Work is on `feature/part-2-voice`; remote `main` remains the Part 1 baseline.
 - Part 1 local React/FastAPI build verified; draft creation and Hindi switch tested in the browser. Supabase schema supplied; local SQLite and an opaque HttpOnly collection cookie are used until hosted configuration is available. GitHub origin is configured and the Part 1 code has been pushed. Hosting credentials and art consistency experiment remain pending.
 
 ## Daily Build Plan
@@ -44,10 +49,12 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 
 ### Part 2 — Dec 26: Voice recording and transcription
 
-- [ ] Implement consent, microphone capture, pause-based WAV clips,
+- [x] Implement consent, microphone capture, pause-based WAV clips,
       IndexedDB pending queue, authenticated upload and retries.
-- [ ] Connect Saaras STT, persist raw transcripts and render editable text.
-- [ ] Implement My memories list and saved draft restoration.
+- [x] Connect Saaras STT, persist raw transcripts and render editable text.
+- [x] Implement My memories list and saved draft restoration.
+- [x] Verify provider response via SDK and local saved clip; verify five-minute synthetic recording pipeline.
+- [ ] Extended 5–10 minute Hindi/Hinglish phone microphone and reconnection test.
 - Check: record 5–10 minutes on a real phone; stop, reload and confirm
   acknowledged clips and edits are preserved. Test Hindi and Hinglish.
 - Suggested commit: `feat: capture and transcribe memories with Saaras`

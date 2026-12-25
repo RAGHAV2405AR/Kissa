@@ -18,11 +18,14 @@ Some of our best memories live in conversations: college days, road trips, spont
 
 ## Powered by Sarvam AI
 
-Kissa will integrate three Sarvam AI models across its memory-to-comic workflow.
+Kissa integrates Saaras V4 in its recording workflow and plans to add two more
+Sarvam AI models for conversational assistance and spoken prompts.
 
 ### 1. Saaras V4 — Speech-to-text
 
 **Model ID:** `saaras:v4`
+
+**Status:** Implemented and verified against the live API.
 
 - Transcribe spoken memories and follow-up answers in Hindi and Hinglish.
 - Process short audio clips while preserving their order and association with the original recording.
@@ -31,6 +34,8 @@ Kissa will integrate three Sarvam AI models across its memory-to-comic workflow.
 ### 2. Sarvam 105B — Conversational intelligence and storyboarding
 
 **Model ID:** `sarvam-105b`
+
+**Status:** Planned for Part 3.
 
 - Understand the storyteller's approved transcript and ask relevant follow-up questions about people, places, events and emotions.
 - Identify meaningful moments and propose a structured storyboard of four to six comic panels.
@@ -43,13 +48,15 @@ Kissa will validate caption references against the approved transcript and requi
 
 **Model ID:** `bulbul:v4-flash`
 
+**Status:** Planned for Part 3.
+
 - Read personalized follow-up questions aloud in the storyteller's language.
 - Support a conversational, voice-first experience that makes it easier to continue sharing a memory.
 - Guide users through spoken interaction during the storytelling session.
 
 The finished keepsake's QR code will play the original recorded voice of the storyteller.
 
-Together, these integrations will support the flow from spoken memory to editable transcript, personalized follow-up conversation, approved storyboard and illustrated keepsake. The models are planned integrations for the next development milestones.
+Together, these integrations will support the flow from spoken memory to editable transcript, personalized follow-up conversation, approved storyboard and illustrated keepsake.
 
 ## Hackathon
 

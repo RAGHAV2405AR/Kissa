@@ -129,3 +129,18 @@ html[lang="hi"] .hero h1 { font-size: clamp(44px, 7vw, 100px); line-height: 1.06
   html { scroll-behavior: auto; }
   * { transition: none; }
 }
+
+.recording-controls { text-align: center; }
+.recording-state { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; }
+.record-dot { height: 12px; width: 12px; border-radius: 50%; background: var(--border); }
+.recording-state.live .record-dot { background: var(--accent); animation: pulse 1.4s infinite; }
+@keyframes pulse { 50% { opacity: .4; } }
+.recording-clock { font: 800 64px/1.2 var(--display); margin: 16px 0; font-variant-numeric: tabular-nums; }
+.recording-page > h2 { font: 800 36px/1.1 var(--display); }
+.clip-editor h3 { margin: 0 0 12px; }
+.clip-editor audio { width: 100%; max-width: 450px; }
+.clip-editor textarea { display: block; resize: vertical; width: 100%; margin: 16px 0; padding: 12px; font: inherit; color: var(--text); border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.clip-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.secondary-action { background: transparent; border: 1px solid var(--text); color: var(--text); border-radius: 40px; padding: 10px 18px; min-height: 44px; }
+.clip-note { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .recording-state.live .record-dot { animation: none; } }

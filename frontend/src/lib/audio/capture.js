@@ -1,0 +1,60 @@
+import { encodeWav } from './wav';
+
+/** Capture mono PCM, cutting at quiet pauses or at 28 seconds. */
+export async function startCapture(onClip) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } });
+  const context = new AudioContext();
+  let lock;
+  let source;
+  let node;
+  let blocks = [];
+  let samples = 0;
+  let quiet = 0;
+  let finishFlush;
+  let stopped = false;
+  function emit() {
+    if (samples < context.sampleRate / 20) { blocks = []; samples = 0; return; }
+    const wav = encodeWav(blocks, context.sampleRate);
+    blocks = []; samples = 0; quiet = 0;
+    onClip(wav);
+  }
+  try {
+    await context.audioWorklet.addModule('/capture-worklet.js');
+    source = context.createMediaStreamSource(stream);
+    node = new AudioWorkletNode(context, 'kissa-capture');
+    node.port.onmessage = event => {
+      if (event.data === 'flushed') { finishFlush?.(); return; }
+      const block = event.data;
+      blocks.push(block); samples += block.length;
+      const energy = Math.sqrt(block.reduce((sum, value) => sum + value * value, 0) / block.length);
+      quiet = energy < 0.015 ? quiet + block.length : 0;
+      const seconds = samples / context.sampleRate;
+      if (seconds >= 27.5 || (seconds >= 8 && quiet >= context.sampleRate * 0.55)) emit();
+    };
+    source.connect(node);
+    node.connect(context.destination);
+    await context.resume();
+    try { lock = await navigator.wakeLock?.request('screen'); } catch { /* Optional capability. */ }
+    return {
+      async stop() {
+        if (stopped) return;
+        stopped = true;
+        source.disconnect();
+        await new Promise(resolve => {
+          finishFlush = resolve;
+          node.port.postMessage('flush');
+          setTimeout(resolve, 500);
+        });
+        emit();
+        node.disconnect();
+        stream.getTracks().forEach(track => track.stop());
+        await context.close();
+        await lock?.release();
+      }
+    };
+  } catch (error) {
+    stream.getTracks().forEach(track => track.stop());
+    await context.close();
+    throw error;
+  }
+}
