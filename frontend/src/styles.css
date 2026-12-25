@@ -173,3 +173,26 @@ html[lang="hi"] .hero h1 { font-size: clamp(44px, 7vw, 100px); line-height: 1.06
 .comic-art-symbol { font-size: 62px; line-height: 1; color: var(--accent); margin-bottom: 14px; }
 .comic-paper blockquote { font-size: 23px; font-weight: 600; margin: 24px 0; padding-left: 13px; border-left: 4px solid var(--accent); overflow-wrap: anywhere; }
 .comic-paper-footer { border-top: 1px solid var(--text); padding-top: 12px; color: var(--muted); }
+
+body:has(.recording-page) {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 0% 26%, transparent 0 145px, color-mix(in srgb, var(--accent) 22%, var(--bg)) 146px 149px, transparent 150px),
+    radial-gradient(circle at 6% 32%, transparent 0 78px, color-mix(in srgb, var(--accent) 22%, var(--bg)) 79px 82px, transparent 83px),
+    radial-gradient(circle at 100% 63%, transparent 0 172px, color-mix(in srgb, var(--accent) 17%, var(--bg)) 173px 176px, transparent 177px),
+    radial-gradient(circle at 95% 70%, transparent 0 82px, color-mix(in srgb, var(--accent) 17%, var(--bg)) 83px 86px, transparent 87px);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+.inline-recorder { margin: 18px 0; padding: 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
+.inline-recorder .recording-clock { font-size: 45px; margin: 6px 0 13px; }
+.live-transcript { margin-top: 20px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); text-align: left; }
+.live-transcript strong { color: var(--text); }
+.live-transcript p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 7px 0 0; }
+.live-transcript small { color: var(--muted); display: block; margin-top: 8px; }
+@media (max-width:680px) {
+  body:has(.recording-page) {
+    background-image: radial-gradient(circle at 0% 20%, transparent 0 70px, color-mix(in srgb, var(--accent) 13%, var(--bg)) 71px 73px, transparent 74px),
+                      radial-gradient(circle at 100% 73%, transparent 0 85px, color-mix(in srgb, var(--accent) 13%, var(--bg)) 86px 88px, transparent 89px);
+  }
+}

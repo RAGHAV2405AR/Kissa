@@ -68,6 +68,10 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 - [x] Replace the next conversation section with the dedicated comic-book
       creation screen. The final "Bring your memory into your hands" action
       validates and saves the story, then opens the comic studio.
+- [x] Inline follow-up answer recording, timer and progressive Saaras
+      transcript preview. One saved recording/transcript stays inside its
+      question card. Added orange-and-cream background rings. Production
+      build passed; speaking into the real microphone remains a manual check.
 - [x] Verify live 105B question generation and structured storyboard output;
       Bulbul returned valid WAV for English and Hindi questions.
 - [x] Regression: question and voice cache, ownership, answer and skip,

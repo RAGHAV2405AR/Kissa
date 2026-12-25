@@ -83,7 +83,10 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
   chunks remain internal. Save transcript is an explicit action with
   visible success feedback; retry missing transcription within that recording.
 - Follow-up section: show up to three personalized questions, cached voice
-  playback, answer recording guidance and answer/skip controls.
+  playback, inline answer start/stop recorder, live transcript and answer/skip
+  controls. Display each answer's one audio player and editable transcript
+  within its question card. Subtle orange line rings decorate the cream
+  recording-page background without overlapping content.
 - Storyboard review: display one illustration for the entire story with caption, referenced recording
   text and editable scene notes. End with "Bring your memory into your hands",
   which validates and saves approval and opens the dedicated comic-book studio.

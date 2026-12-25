@@ -61,6 +61,14 @@ their existing memory/follow-up boundaries because the old session boundaries
 were not stored. Storyboard caption references use the logical recording ID
 and offsets in its effective saved transcript.
 
+The visible recorder shows a progressive live transcript as each Saaras
+chunk is transcribed. To improve update latency, chunks close after a pause
+from four seconds onward or at approximately ten seconds of continuous speech.
+This uses the existing single REST transcription pipeline and makes no
+duplicate streaming requests. Follow-up answers use the shared recorder
+inside the question card, with their saved transcript and audio displayed
+there. Only one microphone capture can be active.
+
 Sarvam's synchronous STT accepts at most 30 seconds per request.
 The browser records 16 kHz mono and cuts at a pause after 8s, with
 a hard cut at 28s. Each clip is a WAV file, uploaded and

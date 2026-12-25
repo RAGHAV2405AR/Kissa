@@ -10,7 +10,7 @@ const copy = {
     approve: 'Bring your memory into your hands', approved: 'Your story is ready for comic creation.',
     question: 'Question', wait: 'Working…',
     review: 'Review the single illustration for your story. Its caption must be an exact excerpt from your saved transcript.',
-    prompt: 'Record your answer using the recording controls above, or skip the question.',
+    prompt: 'Record your answer here, or skip the question.',
     unavailable: 'Could not complete this action. Check your transcript and try again.',
     ready: 'Record a memory and save the transcript to begin.',
     fallback: 'A verified draft is ready. Some illustration notes use your transcript because AI scene generation was unavailable. You can edit them before approval.',
@@ -24,7 +24,7 @@ const copy = {
     approve: 'अपनी याद को हाथों में लाएँ', approved: 'आपकी कहानी कॉमिक बनाने के लिए तैयार है।',
     question: 'सवाल', wait: 'कृपया रुकें…',
     review: 'अपनी कहानी का एक चित्र जाँचें। कैप्शन सहेजी गई बातचीत का सटीक हिस्सा होना चाहिए।',
-    prompt: 'ऊपर रिकॉर्डिंग बटन से जवाब दें, या सवाल छोड़ें।',
+    prompt: 'यहाँ अपना जवाब रिकॉर्ड करें, या सवाल छोड़ें।',
     unavailable: 'यह काम पूरा नहीं हो सका। बातचीत जाँचकर फिर प्रयास करें।',
     ready: 'शुरू करने के लिए याद रिकॉर्ड करें और सभी हिस्सों की बातचीत सहेजें।',
     fallback: 'सटीक कैप्शन वाला ड्राफ़्ट तैयार है। एआई चित्र विवरण उपलब्ध न होने पर कुछ विवरण आपकी बातचीत से बनाए गए हैं। मंज़ूरी से पहले उन्हें बदल सकते हैं।',
@@ -33,10 +33,10 @@ const copy = {
   },
 };
 
-export default function StoryFlow({ storyId, lang, clips, disabled }) {
+export default function StoryFlow({ storyId, lang, clips, disabled, questions, setQuestions,
+                                    renderAnswerControls, renderAnswerRecordings }) {
   const text = copy[lang];
   const navigate = useNavigate();
-  const [questions, setQuestions] = useState([]);
   const [board, setBoard] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -129,11 +129,14 @@ export default function StoryFlow({ storyId, lang, clips, disabled }) {
           : !item.has_audio && <button className="secondary-action" disabled={locked} onClick={() => run(() => voice(item))}>{text.listen}</button>}
         {item.status === 'pending' && <>
           <p>{text.prompt}</p>
+          {renderAnswerControls(item.id)}
+          {renderAnswerRecordings(item.id)}
           <div className="clip-actions">
             <button className="primary" disabled={locked || !ready || !canAnswer} onClick={() => resolve('answer')}>{text.answer}</button>
             <button className="secondary-action" disabled={locked} onClick={() => resolve('skip')}>{text.skip}</button>
           </div>
         </>}
+        {item.status !== 'pending' && renderAnswerRecordings(item.id)}
       </article>)}
       {!pending && questions.length < 3 && !board?.approved && <button className="primary" disabled={locked || !ready} onClick={ask}>{busy ? text.wait : text.ask}</button>}
     </div>

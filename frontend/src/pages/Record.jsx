@@ -9,6 +9,8 @@ import StoryFlow from './StoryFlow';
 const words = {
   en: {
     title: 'Tell your story', record: 'Start recording', stop: 'Stop recording',
+    recordAnswer: 'Record answer', stopAnswer: 'Stop answer', answerBelow: 'Record your answer directly in the follow-up question below.', storyReady: 'Your story recording is saved.',
+    live: 'Live transcript', liveWaiting: 'Speak naturally. Your words will appear here every few seconds.',
     recording: 'Recording…', saving: 'Saving audio…', ready: 'Ready to record',
     saved: 'Audio saved', empty: 'Your transcript will appear here as you speak.',
     edit: 'Save transcript', savedTranscript: 'Transcript saved successfully.', retry: 'Retry transcription', retryUploads: 'Retry pending uploads',
@@ -20,6 +22,8 @@ const words = {
   },
   hi: {
     title: 'अपनी कहानी सुनाएँ', record: 'रिकॉर्डिंग शुरू करें', stop: 'रिकॉर्डिंग रोकें',
+    recordAnswer: 'जवाब रिकॉर्ड करें', stopAnswer: 'जवाब रिकॉर्डिंग रोकें', answerBelow: 'नीचे सवाल के साथ सीधे अपना जवाब रिकॉर्ड करें।', storyReady: 'आपकी कहानी की रिकॉर्डिंग सहेज ली गई है।',
+    live: 'लाइव लिखित बातचीत', liveWaiting: 'स्वाभाविक ढंग से बोलें। आपके शब्द यहाँ दिखते रहेंगे।',
     recording: 'रिकॉर्डिंग हो रही है…', saving: 'ऑडियो सहेजा जा रहा है…', ready: 'रिकॉर्ड करने के लिए तैयार',
     saved: 'ऑडियो सहेजा गया', empty: 'बोलते समय आपकी बातचीत यहाँ दिखाई देगी।',
     edit: 'लिखित बातचीत सहेजें', savedTranscript: 'लिखित बातचीत सहेज ली गई।', retry: 'फिर लिखित रूप में बदलें', retryUploads: 'बाकी ऑडियो फिर भेजें',
@@ -86,6 +90,9 @@ export default function Record({ lang }) {
   const [error, setError] = useState('');
   const [queued, setQueued] = useState(0);
   const [seconds, setSeconds] = useState(0);
+  const [questions, setQuestions] = useState([]);
+  const [recordingTarget, setRecordingTarget] = useState(null);
+  const [activeRecordingId, setActiveRecordingId] = useState(null);
   const capture = useRef(null);
   const position = useRef(0);
   const uploads = useRef(Promise.resolve());
@@ -172,11 +179,13 @@ export default function Record({ lang }) {
     return () => { clearInterval(timer); window.removeEventListener('beforeunload', prevent); };
   }, [state]);
 
-  async function begin() {
+  async function begin(target = 'story') {
     setState('starting'); setError(''); setSeconds(0);
+    setRecordingTarget(target);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone unavailable');
       const recordingId = crypto.randomUUID();
+      setActiveRecordingId(recordingId);
       capture.current = await startCapture(audio => {
         const clip = { id: crypto.randomUUID(), storyId, recordingId, position: position.current++, audio };
         setQueued(count => count + 1);
@@ -195,7 +204,7 @@ export default function Record({ lang }) {
         return;
       }
       setState('recording');
-    } catch { setError('mic'); setState('ready'); }
+    } catch { setError('mic'); setState('ready'); setRecordingTarget(null); setActiveRecordingId(null); }
   }
 
   async function stop() {
@@ -204,31 +213,60 @@ export default function Record({ lang }) {
     capture.current = null;
     await Promise.all(pendingWrites.current);
     await uploads.current;
-    if (mounted.current) setState('ready');
+    if (mounted.current) { setState('ready'); setRecordingTarget(null); setActiveRecordingId(null); }
   }
 
   const active = ['starting', 'recording', 'saving'].includes(state);
   const template = templates.find(item => item.id === story?.template_id);
+  const questionFor = clip => [...questions].reverse().find(question => clip.position >= question.start_position)?.id;
+  const liveClip = clips.find(clip => clip.id === activeRecordingId);
+  const liveText = liveClip?.transcript_edited ?? liveClip?.transcript_raw ?? liveClip?.partial_transcript ?? '';
+
+  function recordingControls(target) {
+    const here = active && recordingTarget === target;
+    const main = target === 'story';
+    if (main && questions.length > 0 && !here) {
+      return <p className="clip-note">{questions.some(question => question.status === 'pending') ? text.answerBelow : text.storyReady}</p>;
+    }
+    return <div className={'recording-controls ' + (main ? '' : 'inline-recorder')}>
+      <div role="status" className={'recording-state ' + (here && state === 'recording' ? 'live' : '')}>
+        <span className="record-dot"/> {here ? state === 'recording' ? text.recording : state === 'saving' ? text.saving : text.loading : text.ready}
+      </div>
+      <div className="recording-clock">{here ? Math.floor(seconds / 60) : 0}:{here ? String(seconds % 60).padStart(2, '0') : '00'}</div>
+      <button className="primary" onClick={here && state === 'recording' ? stop : () => begin(target)}
+        disabled={active && (!here || state !== 'recording')}>
+        {here && state === 'recording' ? (main ? text.stop : text.stopAnswer) : here && state === 'saving' ? text.saving : main ? text.record : text.recordAnswer}
+      </button>
+      {here && <div className="live-transcript">
+        <strong>{text.live}</strong>
+        <p aria-live="polite">{liveText || text.liveWaiting}</p>
+        {queued > 0 && <small>{queued} {text.saving}</small>}
+      </div>}
+    </div>;
+  }
+
+  function renderRecordings(target) {
+    return clips.filter(clip => (!active || clip.id !== activeRecordingId) &&
+      (target === 'story' ? !questionFor(clip) : questionFor(clip) === target)).map((clip, index) =>
+      <RecordingEditor key={clip.id} clip={clip} number={index + 1} storyId={storyId} text={text}
+        onUpdate={update} onRefresh={refreshRecordings} disabled={active || queued > 0}/>);
+  }
   return <main className="inner recording-page">
     {!active && <Link className="back" to="/memories">← {text.back}</Link>}
     <h1>{text.title}</h1>
     <p className="question">{template ? template.question[lang] : text.startHint}</p>
     {state === 'loading' ? <p>{text.loading}</p> : state !== 'error' && <section className="panel recording-controls">
-      <div role="status" className={'recording-state ' + (state === 'recording' ? 'live' : '')}>
-        <span className="record-dot"/> {state === 'recording' ? text.recording : state === 'saving' ? text.saving : state === 'starting' ? text.loading : text.ready}
-      </div>
-      <div className="recording-clock">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</div>
-      <button className="primary" onClick={state === 'recording' ? stop : begin} disabled={state === 'starting' || state === 'saving'}>
-        {state === 'recording' ? text.stop : state === 'saving' ? text.saving : text.record}
-      </button>
-      {active && <p>{text.stopHint}</p>}
+      {recordingControls('story')}
+      {active && recordingTarget === 'story' && <p>{text.stopHint}</p>}
       {queued > 0 && <p>{queued} {text.saving}</p>}
       {!active && queued > 0 && <button className="secondary-action" onClick={retryPending}>{text.retryUploads}</button>}
     </section>}
     {error && <p role="alert" className="notice">{text[error]}</p>}
     <h2>{text.transcript}</h2>
     {clips.length === 0 && <p>{text.empty}</p>}
-    {clips.map((clip, index) => <RecordingEditor key={clip.id} clip={clip} number={index + 1} storyId={storyId} text={text} onUpdate={update} onRefresh={refreshRecordings} disabled={active || queued > 0}/>)}
-    {story && <StoryFlow storyId={storyId} lang={lang} clips={clips} disabled={active || queued > 0}/>}
+    {renderRecordings('story')}
+    {story && <StoryFlow storyId={storyId} lang={lang} clips={clips} disabled={active || queued > 0}
+      questions={questions} setQuestions={setQuestions} renderAnswerControls={recordingControls}
+      renderAnswerRecordings={renderRecordings}/>}
   </main>;
 }
