@@ -44,6 +44,14 @@ sleep when idle: check, and wake it before a demo.
 
 ## Audio Pipeline
 
+Part 2 local implementation stores confirmed WAV clips as SQLite BLOBs.
+The hosted schema uses private storage paths. The browser creates PCM WAV
+chunks with an AudioWorklet, persists them in IndexedDB, and processes
+uploads sequentially. Transcription is a separate request after successful
+audio persistence, allowing a saved clip to be retried without re-upload.
+Use the ignored backend/.env file for SARVAM_API_KEY and the optional
+SARVAM_STT_MODEL. No key is needed to record or edit saved audio locally.
+
 Sarvam's synchronous STT accepts at most 30 seconds per request.
 The browser records 16 kHz mono and cuts at a pause after 8s, with
 a hard cut at 28s. Each clip is a WAV file, uploaded and
@@ -80,6 +88,11 @@ browser until the server confirms it.
 | ----- | ---- |
 | `POST /api/stories` | Create story with optional validated template ID, record consent |
 | `POST /api/stories/:id/clips` | Store clip, transcribe |
+| `GET /api/stories/:id` | Restore private story and clip metadata |
+| `PUT /api/stories/:id/clips/:clip_id?position=n` | Idempotent WAV upload |
+| `POST /api/stories/:id/clips/:clip_id/transcribe` | Transcribe already saved audio |
+| `PATCH /api/stories/:id/clips/:clip_id` | Save edited transcript without changing raw text |
+| `GET /api/stories/:id/clips/:clip_id/audio` | Play a private original audio clip |
 | `POST /api/stories/:id/followup` | Next question + its audio |
 | `POST /api/stories/:id/storyboard` | Propose panels for current transcript revision |
 | `PATCH /api/panels/:id` | Edit panel or approve suggested text |

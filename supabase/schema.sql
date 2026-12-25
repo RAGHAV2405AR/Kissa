@@ -14,3 +14,15 @@ create table if not exists stories (
 );
 alter table collections enable row level security;
 alter table stories enable row level security;
+create table if not exists clips (
+  id uuid primary key,
+  story_id uuid not null references stories(id) on delete cascade,
+  position integer not null check (position >= 0),
+  audio_path text not null,
+  duration_ms integer not null check (duration_ms > 0 and duration_ms <= 30000),
+  transcript_raw text,
+  transcript_edited text,
+  status text not null default 'pending' check (status in ('pending', 'transcribed')),
+  unique(story_id, position)
+);
+alter table clips enable row level security;

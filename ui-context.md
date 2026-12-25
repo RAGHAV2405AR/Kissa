@@ -77,7 +77,9 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
 - One task per screen, one main button, reachable by thumb.
   Consent and recording state are always visible; controls are at least
   44px high. Provide keyboard focus and accessible status announcements.
-- Record screen: large round button, live transcript above it
+- Record screen: selected recall prompt, recording status and timer,
+  start/stop action, upload progress and editable clip transcripts below.
+  Each saved clip offers private audio playback and transcription retry.
 - Storyboard: vertical list of panel cards, edit in place
 - Print: A4 portrait, one book page per sheet: cover, two story pages
   of 2-3 panels with varied sizes, back page with QR. 3px ink
