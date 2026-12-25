@@ -45,6 +45,7 @@ create table if not exists storyboards (
   approved boolean not null default false
 );
 alter table followups enable row level security;
+alter table followups add column if not exists generation_mode text not null default 'sarvam';
 alter table storyboards enable row level security;
 alter table followups drop constraint if exists followups_language_check;
 alter table followups add constraint followups_language_check

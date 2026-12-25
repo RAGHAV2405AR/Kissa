@@ -1,7 +1,7 @@
 # Progress Tracker
 
 ## Current Phase
-- Part 3 implementation working on feature/part-3-ai-storyboard; integrated 105B and Bulbul. Extended real-phone testing and hosted deployment remain pending.
+- Part 3 implementation and final local review complete on feature/part-3-ai-storyboard. Live integrations verified; extended real-phone testing and hosted deployment remain pending.
 
 ## Current Goal
 - Validate the personalized question to approved storyboard experience on a real friend and family story.
@@ -102,6 +102,15 @@ Multiple smaller commits are fine. Never include credentials or personal media.
       caption, one approval step. Previous multi-panel drafts reduce to one
       grounded panel and need renewed review. Part 4 will render one illustration
       on a printable page with QR code.
+- [x] Final review: added fallback for malformed or unavailable follow-up
+      generation, preserving the conversation flow and showing the fallback
+      status. Regression tests in backend/tests cover grouped recordings,
+      language/voice, answer and skip, three-question limit, single-panel
+      exact-caption approval, private comic-library access, draft naming,
+      provider failures and stale transcript revision handling. Both tests
+      and the production frontend build passed.
+- [x] Prepared Part 3 feature-branch release with credential checks enabled;
+      no actual environment file, API key, recording or local database is staged.
 - [ ] Real friend and family end-to-end review and extended recording test.
 - Check: both friend and family examples generate relevant follow-ups;
   invalid captions are rejected and transcript edits invalidate approval.

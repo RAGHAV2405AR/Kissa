@@ -63,6 +63,12 @@ def connection() -> Iterator[sqlite3.Connection]:
             story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
             recording_id TEXT NOT NULL, transcript TEXT NOT NULL,
             PRIMARY KEY(story_id, recording_id))""")
+        if "generation_mode" not in {row["name"] for row in db.execute("PRAGMA table_info(followups)")}:
+            try:
+                db.execute("ALTER TABLE followups ADD COLUMN generation_mode TEXT NOT NULL DEFAULT 'sarvam'")
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc):
+                    raise
         yield db
 
 
@@ -338,7 +344,7 @@ def transcript_context(db: sqlite3.Connection, story_id: str) -> list[dict]:
 
 def followup_rows(db: sqlite3.Connection, story_id: str) -> list[dict]:
     return [dict(row) for row in db.execute(
-        """SELECT id, position, question, language, start_position, status,
+        """SELECT id, position, question, language, start_position, status, generation_mode,
                   audio IS NOT NULL AS has_audio FROM followups WHERE story_id = ? ORDER BY position""",
         (story_id,))]
 
@@ -362,11 +368,14 @@ def create_followup(story_id: UUID, request: Request) -> dict:
             raise HTTPException(409, "Three follow-ups already completed")
         clips = transcript_context(db, story_id.hex)
         start = db.execute("SELECT MAX(position) FROM clips WHERE story_id = ?", (story_id.hex,)).fetchone()[0] + 1
+    context = {"clips": clips, "previous_questions": [row["question"] for row in previous]}
+    generation_mode = "sarvam"
     try:
-        result = chat.followup({"clips": clips,
-                                "previous_questions": [row["question"] for row in previous]})
-    except Exception:
-        raise HTTPException(503, "Follow-up generation unavailable. Please retry.")
+        result = chat.followup(context)
+    except Exception as exc:
+        logger.warning("Follow-up provider response unavailable or invalid: %s", type(exc).__name__)
+        result = chat.fallback_followup(context)
+        generation_mode = "fallback"
     with connection() as db:
         if revision(transcript_context(db, story_id.hex)) != revision(clips):
             raise HTTPException(409, "Transcript changed; generate again")
@@ -374,8 +383,10 @@ def create_followup(story_id: UUID, request: Request) -> dict:
         if len(current) != len(previous):
             return {"ok": True, "data": current[-1]}
         question_id = uuid4().hex
-        db.execute("INSERT INTO followups VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL)",
-                   (question_id, story_id.hex, len(previous), result.question, result.language, start))
+        db.execute("""INSERT INTO followups (id, story_id, position, question, language,
+                      start_position, status, audio, generation_mode)
+                      VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, ?)""",
+                   (question_id, story_id.hex, len(previous), result.question, result.language, start, generation_mode))
         return {"ok": True, "data": followup_rows(db, story_id.hex)[-1]}
 
 

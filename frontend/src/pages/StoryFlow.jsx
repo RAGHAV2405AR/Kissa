@@ -14,6 +14,7 @@ const copy = {
     unavailable: 'Could not complete this action. Check your transcript and try again.',
     ready: 'Record a memory and save the transcript to begin.',
     fallback: 'A verified draft is ready. Some illustration notes use your transcript because AI scene generation was unavailable. You can edit them before approval.',
+    questionFallback: 'AI question generation was unavailable. Here is a question based on your recording.',
     pending: 'Answer or skip your current question before creating the storyboard.',
     edit: 'Edit storyboard', panel: 'Your story illustration', titleLabel: 'Book title', answered: 'Answered', skipped: 'Skipped',
   },
@@ -28,6 +29,7 @@ const copy = {
     unavailable: 'यह काम पूरा नहीं हो सका। बातचीत जाँचकर फिर प्रयास करें।',
     ready: 'शुरू करने के लिए याद रिकॉर्ड करें और सभी हिस्सों की बातचीत सहेजें।',
     fallback: 'सटीक कैप्शन वाला ड्राफ़्ट तैयार है। एआई चित्र विवरण उपलब्ध न होने पर कुछ विवरण आपकी बातचीत से बनाए गए हैं। मंज़ूरी से पहले उन्हें बदल सकते हैं।',
+    questionFallback: 'एआई सवाल उपलब्ध नहीं था। यह सवाल आपकी रिकॉर्डिंग पर आधारित है।',
     pending: 'स्टोरीबोर्ड बनाने से पहले मौजूदा सवाल का जवाब दें या उसे छोड़ें।',
     edit: 'स्टोरीबोर्ड बदलें', panel: 'आपकी कहानी का चित्र', titleLabel: 'किताब का नाम', answered: 'जवाब दिया', skipped: 'छोड़ दिया',
   },
@@ -123,6 +125,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
       {questions.map(item => <article className="followup-question" key={item.id}>
         <strong>{text.question} {item.position + 1}</strong>
         <p>{item.question}</p>
+        {item.generation_mode === 'fallback' && <p className="clip-note">{text.questionFallback}</p>}
         {item.status !== 'pending' && <span className="question-status"> · {item.status === 'answered' ? text.answered : text.skipped}</span>}
         {item.has_audio && !disabled
           ? <audio controls preload="none" aria-label={text.replay} src={'/api' + path + '/followups/' + item.id + '/voice'}/>

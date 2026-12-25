@@ -136,8 +136,8 @@ a hash of the effective transcript and server-derived Unicode caption offsets;
 changing the transcript makes the previous storyboard unavailable until
 regenerated. The final story action validates the current revision and
 opens `/comic/:storyId`, the dedicated comic-book studio. This route reads
-the approved story and displays its title, caption, illustration direction
-and original audio. Artwork and listening QR generation are the Part 4 tasks.
+the approved story and displays its title, caption and single centered
+comic-page preview. Artwork and listening QR generation are the Part 4 tasks.
 Generated speech is only used for questions; the keepsake retains original
 recorded audio. Hosted table definitions are prepared in the Supabase schema.
 
@@ -146,6 +146,10 @@ transcript, independent of the interface switch. Sarvam 105B returns a
 validated en, hi or hinglish label alongside the question. Bulbul selects
 the corresponding English, Hindi or Hindi-English conversational voice.
 Roman-script Hindi and mixed Hindi/English input are supported.
+If a follow-up model response fails validation or is unavailable, a
+language-matched question grounded in the latest transcript excerpt is
+available and explicitly labeled as a fallback. Bulbul voice generation
+can still be requested for that question. No extra automatic paid call is made.
 
 Storyboard generation selects exact, ordered transcript spans before the
 model request. Sarvam 105B supplies illustration notes indexed by excerpt
