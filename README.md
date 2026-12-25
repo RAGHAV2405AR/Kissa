@@ -1,43 +1,27 @@
 # Kissa
 
-Turn conversations with friends and loved ones into comics you can hear.
+**Good times. Great stories.**
 
-## Part 1 — Run locally
+Kissa is a platform for friends and family to preserve their shared memories as illustrated comics that can be read, heard and treasured.
 
-Open two terminals in this repository.
+## The idea
 
-Frontend:
-```powershell
-cd frontend
-npm ci
-npm run dev
-```
+Some of our best memories live in conversations: college days, road trips, spontaneous adventures and stories shared over chai. Kissa helps people capture those moments and turn them into personal keepsakes.
 
-Backend:
-```powershell
-cd backend
-python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --port 8000
-```
+## What Kissa will do
 
-Visit http://127.0.0.1:5173. The Vite proxy connects the API to port 8000.
-The homepage, bilingual navigation, recall templates, consent and private
-draft library are working. Drafts persist in a local SQLite database with
-an HttpOnly collection cookie. The Supabase schema is supplied for the next
-deployment configuration; hosted storage and Sarvam calls are pending.
-No API keys are needed for this local milestone.
+- Help users recall memories through illustrated story prompts.
+- Capture conversations in Hindi and Hinglish.
+- Ask personalized follow-up questions to uncover meaningful details.
+- Transform approved memories into illustrated comics.
+- Create printable keepsakes with QR codes that play the original storyteller's voice.
 
-Production build: `npm --prefix frontend run build`.
+## Powered by Sarvam AI
 
-Current design: [UI context](ui-context.md).
-Earlier design reference: [initial homepage mockup](kissa-approved-ui.png).
-Build milestones: [progress tracker](progress-tracker.md).
+Kissa plans to use Saaras for speech-to-text, Sarvam 105B for conversational assistance and storyboards, and Bulbul for spoken follow-up questions.
 
-## Creator
+## Hackathon
 
-Raghav Bhardwaj, student and creator of Kissa for the Call Family More
-track of the Sarvam AI Year-End Hackathon.
+Built by **Raghav Bhardwaj** for the **Call Family More** track of the Sarvam AI Year-End Hackathon 2026. The project serves friends and family equally.
 
-[GitHub](https://github.com/RAGHAV2405AR) ·
-[LinkedIn](https://www.linkedin.com/in/raghav-bhardwaj-a89013318) ·
-[X](https://x.com/RAGHAVB24)
+Currently in development.
