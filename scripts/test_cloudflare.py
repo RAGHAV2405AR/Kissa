@@ -64,10 +64,13 @@ def run(url: str, live: bool, source: Path | None) -> None:
             assert reader.get(base).status_code == 404
             question = call("POST", base + "/followup")
             if live:
+                assert question["generation_mode"] == "sarvam", "Live 105B follow-up fell back"
                 call("POST", base + "/followups/" + question["id"] + "/voice")
                 assert owner.get(base + "/followups/" + question["id"] + "/voice").content.startswith(b"RIFF")
             call("PATCH", base + "/followups/" + question["id"], json={"action": "skip"})
             board = call("POST", base + "/storyboard")
+            if live:
+                assert board["generation_mode"] == "sarvam", "Live 105B storyboard fell back"
             board = call("POST", base + "/approve", json={k: board[k] for k in ("title", "panels", "revision")})
             assert len(board["panels"]) == 1
             if live:

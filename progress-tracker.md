@@ -228,4 +228,7 @@ Never cut: the teller's real voice, approved captions, the printed page,
 - [x] Implemented Cloudflare Worker and SQLite-backed Durable Object backend preserving Kissa's API and frontend workflow. Local development data stays in its local database.
 - [x] Configured same-origin SPA routing, secure HTTPS owner cookies, private audio and image storage, revocable QR playback, translation caching, bounded public AI requests and storage.
 - [x] Wrangler local smoke test passed (consent, idempotent audio upload, transcript editing, ownership, question fallback, storyboard, approval, original WAV playback, revoke and delete). Existing eight Python regressions and production build passed. Wrangler dry run passed.
-- [ ] Authorize Workers deployment and verify production HTTPS link and live model calls. The Workers AI-only token cannot access script deployments; Wrangler OAuth authorization is required.
+- [x] Permanent deployment verified at https://kissa.raghav-sunday-dev.workers.dev/. A scoped deployment token was used after the OAuth session failed; both the deployment token and Sarvam credential are stored outside Git.
+- [x] Production browser check verified homepage, consent, recording screen, memory library and draft deletion. Live synthetic speech end-to-end smoke test verified Saaras transcription, actual Sarvam 105B follow-up and storyboard, Bulbul WAV, FLUX illustration, Hindi translation, share URL, original audio equality, revocation and cleanup.
+- [x] Resolved a deployed Sarvam 105B REST path/schema mismatch and reran both explicit generation-mode checks and the full live smoke test.
+- [ ] Extended real-phone and printed QR scanning checks remain pending.
