@@ -269,3 +269,121 @@ body:has(.recording-page) {
   .comic-language-controls { flex-direction: column; align-items: stretch; }
   .comic-language-controls .primary { align-self: flex-start; }
 }
+.character-details label {display:block;margin:12px 0;font-weight:600}
+.character-details input:not([type=checkbox]) {display:block;width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font:inherit}
+.character-details fieldset {margin:16px 0;border:1px solid var(--border);border-radius:12px;padding:14px;min-width:0}
+.character-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.character-details .checkbox {display:flex;align-items:flex-start;gap:10px}
+@media(max-width:580px){.character-fields{grid-template-columns:1fr}}
+.modern-book {display:grid;gap:24px;max-width:560px}
+.book-page {width:100%;min-height:0;aspect-ratio:148 / 210;background:#fffaf5;color:#211b18;padding:28px;box-shadow:0 8px 24px #211b181c;display:flex;flex-direction:column;gap:14px;overflow-wrap:anywhere}
+.book-masthead,.book-running-head {display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #ff5400;padding-bottom:9px;font-weight:800;color:#ff5400}
+.book-masthead {font-size:28px}.book-running-head {font-size:14px}.book-running-head span:last-child{color:#211b18;max-width:70%;text-align:right}
+.book-cover h2,.book-voice-page h2 {font:900 clamp(36px,7vw,60px)/1.05 var(--display);margin:20px 0;text-align:center}
+.book-cover-art {width:65%;align-self:center;aspect-ratio:1;object-fit:contain;border:2px solid #211b18}
+.book-cover-footer {margin-top:auto;text-align:center;font-size:16px;font-weight:700;border-top:1px solid #211b18;padding-top:10px}
+.book-panel {margin:0;display:grid;grid-template-columns:1fr;justify-items:center;gap:8px;flex:1;min-height:0}
+.book-panel img,.book-art-empty {width:56%;aspect-ratio:1;object-fit:contain;border:2px solid #211b18}
+.book-panel figcaption {font-size:17px;line-height:1.3;text-align:center;align-self:start}
+.book-art-empty {display:grid;place-items:center;background:#f8eee8;color:#64564f;font-size:15px;text-align:center}
+.single-panel .book-panel img,.single-panel .book-art-empty {width:75%}
+.book-page-number {margin-top:auto;text-align:center;font-size:14px;font-weight:700}
+.book-voice-page {justify-content:center;text-align:center}.book-voice-page .book-masthead{margin-bottom:auto}
+.book-voice-qr {width:180px;max-width:65%;align-self:center;image-rendering:pixelated}
+.book-editors {max-width:690px;margin:32px auto}
+.book-panel-editor textarea {display:block;width:100%;font:inherit;padding:8px;border:1px solid var(--border);border-radius:8px}
+@media(max-width:480px){.book-page{padding:16px;gap:8px}.book-panel figcaption{font-size:14px}.book-cover h2,.book-voice-page h2{font-size:32px}.book-running-head{font-size:12px}}
+@media print {@page a5book {size:A5;margin:0}.modern-book{display:block;max-width:none}.modern-book .book-page{page:a5book;print-color-adjust:exact;width:148mm;min-height:210mm;box-shadow:none;break-after:page;break-inside:avoid}.modern-book .book-page:last-child{break-after:auto}.book-editors{display:none!important}}
+/* Comic Factory's panel-oriented workflow adapted to Kissa's A5 reader. */
+.modern-book {display:block;max-width:620px}
+.book-reader {display:grid;justify-items:center;gap:12px}
+.reader-navigation{width:min(100%,540px);display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px}
+.reader-navigation button{width:44px;height:44px;border-radius:50%;background:var(--text);color:#fff;border:0;font-size:23px}
+.reader-navigation button:disabled{opacity:.25}
+.book-stage{width:min(100%, 520px, calc((100svh - 156px)*.70476));min-width:min(100%,260px);perspective:1700px;position:relative;touch-action:pan-y;user-select:none;cursor:grab;outline-offset:5px}
+.book-stage::after{content:'';position:absolute;inset:2px -5px 3px 4px;border-radius:2px;background:#d9c8b9;box-shadow:3px 4px 0 #af9988;z-index:-1}
+.reader-sheet{transform-origin:left center;animation:turn-forward .38s cubic-bezier(.2,.75,.25,1) both}
+.reader-sheet[hidden]{display:none}
+.reader-sheet.page-turn-backward{transform-origin:right center;animation-name:turn-backward}
+@keyframes turn-forward{from{transform:rotateY(-17deg);opacity:.72}to{transform:rotateY(0);opacity:1}}
+@keyframes turn-backward{from{transform:rotateY(17deg);opacity:.72}to{transform:rotateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.reader-sheet{animation:none}}
+.reader-dots{display:flex;gap:8px}.reader-dots button{width:10px;height:10px;border-radius:50%;border:0;padding:0;background:#c5b7ad}
+.reader-dots button[aria-current=page]{background:var(--accent);outline:2px solid var(--accent);outline-offset:3px}
+.reader-hint{margin:0;font-size:13px;color:var(--muted);text-align:center}
+.book-page{container-type:inline-size;display:flex;gap:0;padding:4.5%;aspect-ratio:148/210;background:#fffdf8;min-height:0;border:1px solid #b9a99c;box-shadow:inset 9px 0 12px -11px #211b18,3px 12px 26px #211b1824;overflow-wrap:anywhere}
+.book-cover{background:#25201d;color:white;padding:0;overflow:hidden;position:relative;isolation:isolate}
+.comic-cover-brand{display:flex;align-items:center;justify-content:space-between;font-weight:900;font-size:clamp(18px,6cqw,34px);letter-spacing:-.05em;color:#ff5400;position:relative;z-index:2;padding:5% 6%;border-bottom:1px solid currentColor}
+.comic-cover-title{position:relative;z-index:2;padding:5% 6% 4%;background:#25201d;color:#fff;text-align:center}
+.comic-cover-title h2{font-family:var(--display);font-size:clamp(26px,11cqw,66px);line-height:.92;text-transform:uppercase;margin:0;text-shadow:2px 2px #000}
+.comic-cover-title span{display:block;margin-top:7px;font-size:clamp(8px,2.4cqw,14px);letter-spacing:.14em;color:#ffb48e;font-weight:800}
+.book-cover .book-cover-art{width:100%;aspect-ratio:auto;min-height:0;flex:1;object-fit:cover;object-position:center;border:0}
+.book-cover .book-cover-footer{padding:3% 6%;background:#ff5400;color:#211b18;border:0;margin-top:0;font-size:clamp(10px,3cqw,18px)}
+.comic-page-heading{margin:0;padding:0 0 2%;display:flex;gap:5px;justify-content:space-between;align-items:center;border-bottom:2px solid #211b18;font-size:clamp(9px,2.5cqw,15px);font-weight:900;line-height:1.1;max-width:none}
+.comic-page-heading span:first-child{color:#ff5400}.comic-page-heading span:last-child{text-align:right;max-width:72%;overflow-wrap:anywhere}
+.comic-panel-grid{display:grid;gap:1.8%;flex:1;min-height:0;margin:2.5% 0 1.5%}
+.comic-panel-grid.layout-4{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.comic-panel-grid.layout-3{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.comic-panel-grid.layout-3 .comic-frame:first-child{grid-column:span 2}
+.comic-panel-grid.layout-2{grid-template-columns:1fr;grid-template-rows:repeat(2,minmax(0,1fr))}
+.comic-panel-grid.layout-1{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
+.comic-frame{margin:0;display:flex;flex-direction:column;min-width:0;min-height:0;border:2px solid #211b18;background:#211b18;overflow:hidden}
+.comic-frame img,.comic-frame .book-art-empty{width:100%;flex:1;min-height:0;object-fit:cover;object-position:center;display:block;border:0;aspect-ratio:auto}
+.comic-frame figcaption{font-family:var(--body);font-size:clamp(10px,3.2cqw,17px);font-weight:700;line-height:1.18;padding:3.5% 4%;background:#fff3d6;color:#211b18;border-top:2px solid #211b18;overflow-wrap:anywhere}
+.comic-panel-grid.layout-1 .comic-frame img{object-fit:contain}
+.book-page-number{text-align:right;font:700 clamp(9px,2.8cqw,16px)/1 var(--body);margin:0}
+.book-voice-page{padding:0;background:#fffdf8}
+.comic-voice-content{flex:1;display:grid;align-content:center;justify-items:center;padding:8%;gap:12px}
+.comic-voice-content h2{font-size:clamp(24px,10cqw,54px);margin:0}
+.comic-voice-content p{font-size:clamp(12px,3.5cqw,19px);max-width:85%;margin:0}
+.book-voice-page .book-cover-footer{padding:4%;margin:0}
+.book-editors summary{cursor:pointer;font-weight:800;font-size:20px;padding:12px 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+@media(max-width:480px){.book-stage{width:min(100%,calc((100svh - 128px)*.70476));min-width:min(100%,260px)}.book-page{padding:4.5%}.book-cover,.book-voice-page{padding:0}.reader-navigation button{width:38px;height:38px}}
+@media print{
+  .book-reader,.book-stage{display:block!important;width:auto!important;max-width:none!important;min-width:0!important;perspective:none}
+  .book-stage::after,.reader-navigation,.reader-dots,.reader-hint{display:none!important}
+  .reader-sheet,.reader-sheet[hidden]{display:block!important;animation:none!important;transform:none!important}
+  .modern-book .book-page{width:148mm;min-height:210mm;aspect-ratio:148/210;box-shadow:none;break-after:page;page:a5book}
+  .reader-sheet:last-child .book-page{break-after:auto}
+}
+/* A reader-first workspace keeps the current page in view, with editing off the page. */
+.modern-studio{max-width:1280px;display:grid;grid-template-columns:minmax(230px,360px) minmax(0,1fr);column-gap:44px;align-items:start;padding-top:14px}
+.modern-studio>*{grid-column:1;min-width:0}
+.modern-studio .back{margin-bottom:10px}
+.modern-studio .keepsake-heading{margin:0 0 16px;text-align:left}
+.modern-studio .keepsake-heading h1{font-size:clamp(36px,4.5vw,66px);line-height:.92;margin:0}
+.modern-studio .keepsake-heading p{font-size:16px;margin:12px 0}
+.modern-studio .comic-toolbar{justify-content:flex-start;margin:0 0 16px;gap:7px}
+.modern-studio .comic-toolbar button{font-size:16px;min-height:42px;padding:8px 15px}
+.modern-studio .comic-language{width:100%;padding:10px 12px;margin:0 0 14px}
+.modern-studio .comic-language-controls{font-size:16px}
+.modern-studio .comic-language-controls select{padding:8px}
+.modern-studio .modern-book{grid-column:2;grid-row:1/span 10;width:100%;max-width:650px;margin:0 auto;align-self:start}
+.modern-studio .book-stage{width:min(100%,520px,calc((100svh - 221px)*.70476))}
+.modern-studio .book-editors{width:100%;margin:12px 0}
+.modern-studio .keepsake-sharing{width:100%;padding:16px;margin-top:12px}
+.modern-studio .keepsake-sharing h2{font-size:27px;margin-top:0}
+.modern-studio .keepsake-sharing p{font-size:16px}
+.modern-studio .keepsake-sharing .comic-toolbar{margin:10px 0 0}
+@media(max-width:780px){
+  .modern-studio{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:12px 16px 36px}
+  .modern-studio .back{order:0;margin:0;font-size:14px}
+  .modern-studio .keepsake-heading{order:1;text-align:center;margin:0}
+  .modern-studio .keepsake-heading h1{font-size:34px}
+  .modern-studio .keepsake-heading p{display:none}
+  .modern-studio .modern-book{order:2;align-self:center}
+  .modern-studio .book-stage{width:min(100%,calc((100svh - 230px)*.70476));min-width:min(100%,230px)}
+  .modern-studio .comic-toolbar{order:3;justify-content:center;margin:0}
+  .modern-studio .comic-language{order:4}
+  .modern-studio .book-editors{order:5}
+  .modern-studio .keepsake-sharing{order:6}
+  .modern-studio .keepsake-error{order:1}
+}
+@media print{.modern-studio{display:block!important}.modern-studio .modern-book{display:block!important}.modern-studio .book-stage{width:148mm!important}}
+/* AI Comic Factory Layout1: staggered frames rather than repeated equal squares. */
+.comic-panel-grid.layout-4{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}
+.comic-panel-grid.layout-4 .comic-frame:nth-child(1){grid-column:1;grid-row:1}
+.comic-panel-grid.layout-4 .comic-frame:nth-child(2){grid-column:2;grid-row:1/span 2}
+.comic-panel-grid.layout-4 .comic-frame:nth-child(3){grid-column:1;grid-row:2/span 2}
+.comic-panel-grid.layout-4 .comic-frame:nth-child(4){grid-column:2;grid-row:3}
+.comic-panel-grid.layout-4 .comic-frame figcaption{font-size:clamp(9px,2.8cqw,15px)}

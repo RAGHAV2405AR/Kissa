@@ -1,0 +1,16 @@
+# Third-party notices
+
+## AI Comic Factory
+
+Upstream project: https://github.com/jbilcke-hf/ai-comic-factory
+
+License: Apache License 2.0. The upstream project identifies its license in
+https://github.com/jbilcke-hf/ai-comic-factory/blob/main/LICENCE.md.
+
+Kissa adapts the upstream getSystemPrompt and predictNextPanels workflow, SDXL rendering parameters, modern-color comic art preset and staggered Layout1 panel
+composition into its own React page rendering and Worker image pipeline.
+Kissa changes panel grouping to honor caption lengths and adapts image dimensions
+to page layout. The upstream application and its public Hugging Face Space
+remain separate from the deployed Kissa runtime. The private Space renderer runs the original SDXL base model using the upstream 30-step, guidance-9 settings and adds consented reference conditioning. The public Space is not a public inference API. The prior FLUX custom renderer remains available only as an explicitly selected configuration.
+
+Full upstream license: see AI-COMIC-FACTORY-LICENSE.md.
