@@ -199,6 +199,10 @@ body:has(.recording-page) {
 
 .memory-library { max-width: 1180px; }
 .comic-library-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; }
+.library-book-item { min-width: 0; }
+.memory-delete { display: block; margin: 10px 0 0; padding: 9px 0; border: 0; background: transparent; color: var(--muted); font-size: 16px; text-decoration: underline; }
+.draft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.draft-actions .memory-delete { margin: 0; }
 .library-book { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .library-book-cover { background: var(--accent); color: var(--text); min-height: 240px; aspect-ratio: 4/5; border: 2px solid var(--text); border-left: 9px solid var(--text); padding: 20px; box-shadow: 5px 5px 0 var(--border); display: flex; flex-direction: column; justify-content: space-between; overflow-wrap: anywhere; }
 .library-book:hover .library-book-cover { box-shadow: 8px 8px 0 var(--border); }

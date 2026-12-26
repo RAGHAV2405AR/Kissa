@@ -31,18 +31,6 @@ def exact_excerpts(clips: list[dict]) -> list[dict]:
                         start += 1
                 if start < end:
                     spans.append((clip, start, end))
-    while len(spans) < 4:
-        candidates = [(index, list(re.finditer(r"\S+", clip["text"][start:end])))
-                      for index, (clip, start, end) in enumerate(spans)]
-        if not candidates:
-            break
-        index, words = max(candidates, key=lambda item: len(item[1]))
-        if len(words) < 2:
-            break
-        clip, start, end = spans.pop(index)
-        middle = len(words) // 2
-        spans[index:index] = [(clip, start, start + words[middle - 1].end()),
-                              (clip, start + words[middle].start(), end)]
     if len(spans) > 6:
         spans = [spans[round(index * (len(spans) - 1) / 5)] for index in range(6)]
     return [{"excerpt_id": index + 1, "clip_id": clip["id"],

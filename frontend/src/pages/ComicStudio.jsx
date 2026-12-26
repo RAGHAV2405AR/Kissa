@@ -12,6 +12,7 @@ export default function ComicStudio({ lang }) {
   const [error, setError] = useState('');
   const [consent, setConsent] = useState(false);
   const [qr, setQr] = useState('');
+  const [qrFailed, setQrFailed] = useState(false);
   const hi = lang === 'hi';
   const wording = (en, hindi) => hi ? hindi : en;
   const listenUrl = book?.token ? book.listen_url || window.location.origin + '/listen/' + book.token : '';
@@ -29,17 +30,26 @@ export default function ComicStudio({ lang }) {
   useEffect(() => {
     let active = true;
     setQr('');
-    if (listenUrl) QRCode.toDataURL(listenUrl, { width: 320, margin: 3, errorCorrectionLevel: 'M' })
+    setQrFailed(false);
+    if (listenUrl) QRCode.toDataURL(listenUrl, { width: 320, margin: 4, errorCorrectionLevel: 'M' })
       .then(data => { if (active) setQr(data); })
-      .catch(() => { if (active) setError('Could not create QR code.'); });
+      .catch(() => { if (active) { setQrFailed(true); setError('Could not create QR code. Reopen the comic to retry.'); } });
     return () => { active = false; };
   }, [listenUrl]);
 
   async function action(label, endpoint, options) {
     setBusy(label);
     setError('');
-    try { setBook(await request(path + endpoint, options)); }
-    catch (e) { setError(e.message); }
+    try {
+      setBook(await request(path + endpoint, options));
+      if (label === 'revoke') setConsent(false);
+    } catch (e) {
+      setError(e.message);
+      if (label === 'generate') {
+        try { setBook(await request(path + '/comic')); }
+        catch { /* Keep the provider error visible. */ }
+      }
+    }
     finally { setBusy(''); }
   }
 
@@ -73,8 +83,8 @@ export default function ComicStudio({ lang }) {
           onClick={() => action('generate', '/comic/generate', { method: 'POST', body: JSON.stringify({ redraw: book.art_ready }) })}>
           {busy === 'generate' ? wording('Illustrating…', 'चित्र बन रहा है…') : book.art_ready ? wording('Redraw illustration', 'चित्र फिर बनाएँ') : wording('Generate illustration', 'चित्र बनाएँ')} ✦
         </button>
-        <button className="secondary-action" disabled={!!busy || !!listenUrl && !qr} onClick={download}>{busy === 'download' ? wording('Exporting…', 'डाउनलोड हो रहा है…') : wording('Download PDF ↓', 'PDF डाउनलोड करें ↓')}</button>
-        <button className="secondary-action" disabled={!!busy || !!listenUrl && !qr} onClick={() => window.print()}>{wording('Print', 'प्रिंट करें')}</button>
+        <button className="secondary-action" disabled={!!busy || !!listenUrl && !qr && !qrFailed} onClick={download}>{busy === 'download' ? wording('Exporting…', 'डाउनलोड हो रहा है…') : wording('Download PDF ↓', 'PDF डाउनलोड करें ↓')}</button>
+        <button className="secondary-action" disabled={!!busy || !!listenUrl && !qr && !qrFailed} onClick={() => window.print()}>{wording('Print', 'प्रिंट करें')}</button>
       </div>
       {!book.provider_ready && !book.art_ready && <p className="comic-hint">{wording('Image generation is awaiting configuration. You can still download a text keepsake.', 'चित्र बनाने की सेटिंग बाकी है। आप अपनी लिखित याद डाउनलोड कर सकते हैं।')}</p>}
       {book.provider_ready && <p className="comic-hint">{book.attempts_remaining} {wording('illustration attempts remaining', 'चित्र बनाने के प्रयास बाकी हैं')}</p>}

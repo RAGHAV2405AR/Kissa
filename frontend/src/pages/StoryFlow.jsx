@@ -168,7 +168,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
           <label>{text.scene}<textarea rows={4} disabled={!editing || locked} value={panel.scene} onChange={event => updatePanel(index, 'scene', event.target.value)}/></label>
         </article>)}
       </div>
-      {editing ? <button className="primary" disabled={locked || !ready} onClick={approve}>{busy ? text.wait : text.approve}</button>
+      {editing ? <button className="primary" disabled={locked || !ready || !!pending} onClick={approve}>{busy ? text.wait : text.approve}</button>
         : <><p className="notice" role="status">{board.approved ? text.approved : text.review}</p>
           <div className="clip-actions">
             {board.approved && <button className="primary" disabled={locked || !ready} onClick={() => navigate('/comic/' + storyId)}>{text.approve}</button>}
