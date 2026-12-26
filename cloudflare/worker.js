@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import { Models, ProviderError, languages } from './models.js';
+import { Models, ProviderError, languages, imageMime } from './models.js';
+import { BOOK_FORMAT, MAX_PANELS, bookDetails } from './comic.js';
 
 const STORY_ID = /^[a-f0-9]{32}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -11,6 +12,8 @@ const storyKey = sid => `story:${sid}`;
 const shareKey = token => `share:${token}`;
 const clipKey = (sid,id) => `media:${sid}:clip:${id}`;
 const voiceKey = (sid,id) => `media:${sid}:voice:${id}`;
+const panelKey = (sid,index) => `media:${sid}:panel:${index}`;
+const photoKey = (sid,index) => `media:${sid}:photo:${index}`;
 const artKey = sid => `media:${sid}:art`;
 const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 
@@ -110,7 +113,7 @@ function excerptsFor(clips) {
       }
     }
   }
-  const chosen=result.length>6 ? Array.from({length:6},(_,i)=>result[Math.round(i*(result.length-1)/5)]) : result;
+  const chosen=result.length>MAX_PANELS ? Array.from({length:MAX_PANELS},(_,i)=>result[Math.round(i*(result.length-1)/(MAX_PANELS-1))]) : result;
   return chosen.map((item,i)=>({...item,excerpt_id:i+1}));
 }
 function validateApproval(story, body) {
@@ -118,16 +121,21 @@ function validateApproval(story, body) {
   if (!saved || body.revision!==String(story.version)) fail(409,'Transcript changed. Generate a new storyboard.');
   if(story.followups.some(q=>q.status==='pending')) fail(409,'Answer or skip the current question first.');
   const title=textField(body.title,100).trim();
-  if(!title||!Array.isArray(body.panels)||body.panels.length!==1) fail(422,'Provide one title and one comic panel.');
-  const panel=body.panels[0], caption=textField(panel.caption,500), scene=textField(panel.scene,800);
-  const source=transcriptContext(story).find(c=>c.id===panel.clip_id)?.text;
-  if(!source||!caption.trim()||!scene.trim()) fail(400,'Select an exact caption from the transcript.');
-  const start=panel.source_start??source.indexOf(caption);
-  const end=start+caption.length;
-  if(!Number.isInteger(start)||start<0||source.slice(start,end)!==caption||
-     (panel.source_end!=null&&panel.source_end!==end)||
-     (panel.source_start==null&&source.indexOf(caption,start+1)>=0)) fail(400,'Caption must be an unambiguous exact transcript excerpt.');
-  return {title,panels:[{clip_id:panel.clip_id,caption,scene,source_start:start,source_end:end}],generation_mode:saved.generation_mode,revision:String(story.version),approved:true};
+  const maximum=saved.format===BOOK_FORMAT?MAX_PANELS:1;
+  if(!title||!Array.isArray(body.panels)||!body.panels.length||body.panels.length>maximum)fail(422,'Provide a title and valid comic panels.');
+  const sources=transcriptContext(story);
+  let previous=null;
+  const panels=body.panels.map(panel=>{
+    const caption=textField(panel.caption,500),scene=textField(panel.scene,800);
+    const source=sources.find(c=>c.id===panel.clip_id);
+    if(!source||!caption.trim()||!scene.trim())fail(400,'Select an exact caption from the transcript.');
+    const start=panel.source_start??source.text.indexOf(caption),end=start+caption.length;
+    if(!Number.isInteger(start)||start<0||source.text.slice(start,end)!==caption||(panel.source_end!=null&&panel.source_end!==end)||(panel.source_start==null&&source.text.indexOf(caption,start+1)>=0))fail(400,'Caption must be an unambiguous exact transcript excerpt.');
+    if(previous&&(source.position<previous.position||(source.position===previous.position&&start<previous.end)))fail(400,'Keep panels in transcript order.');
+    previous={position:source.position,end};
+    return {clip_id:panel.clip_id,caption,scene,source_start:start,source_end:end};
+  });
+  return {title,panels,format:saved.format,generation_mode:saved.generation_mode,revision:String(story.version),approved:true};
 }
 function wavParts(buffer) {
   if(!(buffer instanceof ArrayBuffer)||buffer.byteLength<44||buffer.byteLength>960044) fail(400,'Invalid 16 kHz mono WAV clip.');
@@ -138,6 +146,15 @@ function wavParts(buffer) {
      v.getUint32(40,true)!==buffer.byteLength-44||(buffer.byteLength-44)%2||buffer.byteLength===44)
     fail(400,'Invalid 16 kHz mono WAV clip.');
   return {duration:Math.round((buffer.byteLength-44)/32),data:new Uint8Array(buffer,44)};
+}
+export function silentWav(buffer){
+  const data=wavParts(buffer).data,view=new DataView(data.buffer,data.byteOffset,data.byteLength);
+  let sum=0,peak=0;
+  for(let i=0;i<view.byteLength;i+=2){
+    const amplitude=Math.abs(view.getInt16(i,true)/32768);
+    sum+=amplitude*amplitude;peak=Math.max(peak,amplitude);
+  }
+  return peak<0.015&&Math.sqrt(sum/(view.byteLength/2))<0.003;
 }
 function combineWav(buffers) {
   const chunks=buffers.map(wavParts).map(p=>p.data);
@@ -175,13 +192,27 @@ export class MemoryStore extends DurableObject {
     if(!Number.isInteger(dailyLimit)||!Number.isInteger(totalLimit)||dailyLimit<=0||totalLimit<=0)
       fail(503,'Provider budget is unavailable.');
     const day=new Date().toISOString().slice(0,10);
+    const dailyKey=`quota:${kind}:daily`,totalKey=`quota:${kind}:total`,rejectedKey=`quota:${kind}:rejected`;
     await this.store.transaction(async tx=>{
-      const dailyKey=`quota:${kind}:daily`, totalKey=`quota:${kind}:total`;
+      const rejected=await tx.get(rejectedKey);
+      if(rejected?.day===day&&(rejected.count>=dailyLimit||rejected.cooldown>Date.now()))fail(429,'The provider is temporarily unavailable. Try again later.');
       const daily=await tx.get(dailyKey), count=daily?.day===day?daily.count:0;
       const total=await tx.get(totalKey)||0;
       if(count>=dailyLimit||total>=totalLimit) fail(429,'The shared AI generation limit has been reached. Please try again later.');
       await tx.put({[dailyKey]:{day,count:count+1},[totalKey]:total+1});
     });
+    // Only explicit upstream rejection before inference may be refunded.
+    let released=false;
+    return async (status=0)=>{
+      if(released)return;released=true;
+      await this.store.transaction(async tx=>{
+        const daily=await tx.get(dailyKey),total=await tx.get(totalKey)||0;
+        const rejected=await tx.get(rejectedKey),count=rejected?.day===day?rejected.count:0;
+        const updates={[totalKey]:Math.max(0,total-1),[rejectedKey]:{day,count:count+1,cooldown:status===429?Date.now()+60000:0}};
+        if(daily?.day===day)updates[dailyKey]={day,count:Math.max(0,daily.count-1)};
+        await tx.put(updates);
+      });
+    };
   }
   async fetch(request) {
     try{
@@ -192,6 +223,7 @@ export class MemoryStore extends DurableObject {
       }
       if(parts[0]!=='api') fail(404,'Not found.');
       if(parts[1]==='health'&&method==='GET') return ok({status:'ready'});
+      if(parts[1]==='config'&&method==='GET') return ok({turnstile_required:this.env.TURNSTILE_REQUIRED==='yes',turnstile_site_key:this.env.TURNSTILE_SITE_KEY||null});
       if(parts[1]==='listen'&&method==='GET') return await this.listen(parts.slice(2));
       if(parts[1]!=='stories') fail(404,'Not found.');
       const owner=ownerCookie(request);
@@ -218,7 +250,7 @@ export class MemoryStore extends DurableObject {
     const items=[];
     for(const sid of records.values()){
       const s=await this.store.get(storyKey(sid));
-      if(s){const b=currentBoard(s);items.push({id:s.id,template_id:s.template_id,language:s.language,created_at:s.created_at,title:b?.title??null,comic_ready:!!b?.approved,art_ready:!!b?.approved&&!!s.art});}
+      if(s){const b=currentBoard(s);items.push({id:s.id,template_id:s.template_id,language:s.language,created_at:s.created_at,title:b?.title??null,comic_ready:!!b?.approved,art_ready:!!b?.approved&&(!!s.art||!!s.panel_art?.[0])});}
     }
     return ok(items.sort((a,b)=>b.created_at.localeCompare(a.created_at)),200,setOwner(owner,request));
   }
@@ -226,14 +258,36 @@ export class MemoryStore extends DurableObject {
     const body=await jsonBody(request);
     if(body.consent!==true) fail(400,'Consent is required.');
     if(!['en','hi'].includes(body.language)||![null,undefined,'trip','college','laughter'].includes(body.template_id)) fail(422,'Invalid story details.');
-    const sid=randomId(), now=new Date().toISOString();
+    if(this.env.TURNSTILE_REQUIRED==='yes'){
+      if(!this.env.TURNSTILE_SECRET||!this.env.TURNSTILE_SITE_KEY)fail(503,'Story creation protection is unavailable.');
+      if(typeof body.turnstile_token!=='string'||!body.turnstile_token||body.turnstile_token.length>2048)fail(403,'Complete the security verification.');
+      let verification;
+      try{
+        const response=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:this.env.TURNSTILE_SECRET,response:body.turnstile_token,remoteip:request.headers.get('CF-Connecting-IP')||undefined}),signal:AbortSignal.timeout(10000)});
+        if(!response.ok)fail(503,'Security verification is unavailable.');
+        verification=await response.json();
+      }catch{fail(503,'Security verification is unavailable. Please retry.');}
+      if(!verification.success||verification.hostname!==new URL(request.url).hostname||verification.action!=='create-story')fail(403,'Security verification expired or failed. Please retry.');
+    }
+    const sid=randomId(), now=new Date().toISOString(),day=now.slice(0,10);
+    const ip=request.headers.get('CF-Connecting-IP');
     const story={id:sid,owner,template_id:body.template_id??null,language:body.language,created_at:now,clips:[],edits:{},followups:[],version:0,board:null,art:null,attempts:0,translations:{},token:null};
     await this.store.transaction(async tx=>{
       const count=await tx.get('story-count')||0;
       if(count>=200) fail(429,'Kissa’s shared story capacity has been reached.');
       const active=await tx.list({prefix:`collection:${owner}:`});
       if(active.size>=10) fail(429,'Delete an old memory before starting another.');
-      await tx.put({[storyKey(sid)]:story,[collectionKey(owner,sid)]:sid,'story-count':count+1});
+      const updates={[storyKey(sid)]:story,[collectionKey(owner,sid)]:sid,'story-count':count+1};
+      if(ip){
+        const stored=await tx.get('creation-rate');
+        const rate=stored?.day===day?stored:{day,salt:randomToken(),counts:{}};
+        const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(rate.salt+ip)));
+        const key=Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+        const previous=rate.counts[key]||0;
+        if(previous>=10)fail(429,'Daily memory creation limit reached. Please try tomorrow.');
+        rate.counts[key]=previous+1;updates['creation-rate']=rate;
+      }
+      await tx.put(updates);
     });
     return ok({id:sid,created_at:now},201,setOwner(owner,request));
   }
@@ -241,13 +295,14 @@ export class MemoryStore extends DurableObject {
     await this.store.put({[storyKey(story.id)]:story,...extra});
   }
   async invalidate(story) {
-    if(story.token)await this.store.delete(shareKey(story.token));
+    if(story.token)await this.snapshotShare(story);
     if(story.art)await this.store.delete(artKey(story.id));
-    story.token=null;story.art=null;story.translations={};story.board=null;story.version++;
+    for(const key of (await this.store.list({prefix:`media:${story.id}:panel:`})).keys())await this.store.delete(key);
+    story.token=null;story.art=null;story.panel_art={};story.panel_attempts={};story.translations={};story.board=null;story.version++;
   }
   async remove(story) {
     const keys=[storyKey(story.id),collectionKey(story.owner,story.id)];
-    if(story.token)keys.push(shareKey(story.token));
+    for(const token of new Set([...(story.share_tokens||[]),story.token].filter(Boolean)))keys.push(shareKey(token));
     const mediaKeys=await this.store.list({prefix:`media:${story.id}:`});
     keys.push(...mediaKeys.keys());
     await this.store.transaction(async tx=>{
@@ -257,15 +312,29 @@ export class MemoryStore extends DurableObject {
     return ok(null);
   }
   comicState(story,request) {
-    const b=approved(story), url=new URL(request.url).origin;
-    return {...b,art_ready:!!story.art,art_version:story.attempts,provider_ready:!!this.env.AI,
-      attempts_remaining:Math.max(0,3-story.attempts),token:story.token,
+    const b=approved(story),url=new URL(request.url).origin,modern=b.format===BOOK_FORMAT;
+    const panel_art=b.panels.map((_,i)=>story.panel_art?.[i]||null);
+    return {...b,art_ready:modern?panel_art.every(Boolean):!!story.art,art_version:story.attempts,provider_ready:modern?this.models.bookProviderReady(Boolean(Object.keys(story.photos||{}).length)):!!this.env.AI,
+      image_provider:modern?this.models.bookProvider(Boolean(Object.keys(story.photos||{}).length)):'workers-ai-flux',
+      panel_art,panel_attempts:story.panel_attempts||{},details:story.details||{characters:[],place:'',period:''},photos:story.photos||{},
+      attempts_remaining:Math.max(0,3-story.attempts),token:story.token,has_shared_links:Boolean(story.token||story.share_tokens?.length),
       listen_url:story.token?url+'/listen/'+story.token:null,translation_ready:!!this.env.SARVAM_API_KEY,
       translation_languages:languages,translations:this.translations(story)};
   }
   translations(story) {
-    return Object.entries(story.translations).filter(([,v])=>v.title!=null&&v.caption!=null)
-      .map(([language,v])=>({language,label:languages[language],title:v.title,caption:v.caption}));
+    const board=currentBoard(story);
+    return Object.entries(story.translations).filter(([,v])=>v.title!=null&&(board?.format===BOOK_FORMAT?board.panels.every((_,i)=>v.captions?.[i]!=null):v.caption!=null))
+      .map(([language,v])=>({language,label:languages[language],title:v.title,caption:v.caption??v.captions?.join(' '),captions:v.captions}));
+  }
+  async snapshotShare(story) {
+    if(!story.token)return;
+    const board=currentBoard(story);
+    if(!board?.approved)return;
+    const prior=await this.store.get(shareKey(story.token));
+    if(typeof prior==='object'&&prior.snapshot)return;
+    const snapshot={title:board.title,caption:board.panels.map(p=>p.caption).join(' '),recordings:groups(story).map(r=>({id:r.id,duration_ms:r.duration_ms,clip_ids:r.clip_ids})),translations:this.translations(story)};
+    story.share_tokens=[...new Set([...(story.share_tokens||[]),story.token])];
+    await this.store.put(shareKey(story.token),{sid:story.id,snapshot});
   }
   async audio(story,id) {
     const recording=groups(story).find(r=>r.id===id);
@@ -277,11 +346,25 @@ export class MemoryStore extends DurableObject {
   async listen(parts) {
     const [token,section,id,action]=parts;
     if(!TOKEN.test(token||''))fail(404,'Listening link unavailable.');
-    const sid=await this.store.get(shareKey(token));
+    const shared=await this.store.get(shareKey(token));
+    const sid=typeof shared==='string'?shared:shared?.sid;
     if(!sid)fail(404,'Listening link unavailable.');
     return this.serial(sid,async()=>{
       const story=await this.store.get(storyKey(sid));
-      if(!story||story.token!==token||!currentBoard(story)?.approved)fail(404,'Listening link unavailable.');
+      if(!story)fail(404,'Listening link unavailable.');
+      if(shared.snapshot){
+        const snapshot=shared.snapshot;
+        if(section==='recordings'&&action==='audio'){
+          const recording=snapshot.recordings.find(r=>r.id===id);
+          if(!recording)fail(404,'Recording not found.');
+          const buffers=await Promise.all(recording.clip_ids.map(clip=>this.store.get(clipKey(sid,clip))));
+          if(buffers.some(b=>!b))fail(404,'Recording audio not found.');
+          return media(combineWav(buffers),'audio/wav');
+        }
+        if(parts.length!==1)fail(404,'Not found.');
+        return ok({...snapshot,recordings:snapshot.recordings.map(({id,duration_ms})=>({id,duration_ms}))});
+      }
+      if(story.token!==token||!currentBoard(story)?.approved)fail(404,'Listening link unavailable.');
       if(section==='recordings'&&action==='audio')return this.audio(story,id);
       if(parts.length!==1)fail(404,'Not found.');
       const board=approved(story);
@@ -307,6 +390,35 @@ export class MemoryStore extends DurableObject {
         return ok(groups(story).find(r=>r.id===id));
       }
     }
+    if(section==='details'){
+      if(method==='GET')return ok({details:story.details||{characters:[],place:'',period:''},photos:story.photos||{}});
+      if(method==='PUT'){
+        let details;try{details=bookDetails(await jsonBody(request));}catch{fail(422,'Invalid character or setting details.');}
+        if(JSON.stringify(details)!==JSON.stringify(story.details)){
+          if(currentBoard(story)?.approved)fail(409,'Edit details before approving the storyboard.');
+          await this.invalidate(story);story.details=details;await this.save(story);
+        }
+        return ok({details:story.details,photos:story.photos||{}});
+      }
+    }
+    if(section==='photo'&&/^[0-3]$/.test(id||'')){
+      const index=Number(id);
+      if(method==='PUT'){
+        if(request.headers.get('X-Photo-Consent')!=='yes')fail(400,'Photo consent is required.');
+        if(currentBoard(story)?.approved)fail(409,'Add photos before approving the storyboard.');
+        if(!story.details?.characters[index])fail(422,'Save the character first.');
+        const buffer=await readBounded(request,400000),mime=imageMime(buffer);
+        if(mime!=='image/jpeg'&&mime!=='image/png')fail(422,'Use a small JPEG or PNG reference.');
+        story.photos={...(story.photos||{}),[index]:{mime}};
+        await this.invalidate(story);await this.save(story,{[photoKey(story.id,index)]:buffer});
+        return ok(story.photos);
+      }
+      if(method==='DELETE'){
+        if(currentBoard(story)?.approved)fail(409,'Edit photos before approving the storyboard.');
+        delete (story.photos||{})[index];await this.store.delete(photoKey(story.id,index));
+        await this.invalidate(story);await this.save(story);return ok(story.photos||{});
+      }
+    }
     if(section==='followups'){
       if(method==='GET'&&!id)return ok(story.followups);
       if(id)return this.followups(story,id,action,request);
@@ -329,7 +441,7 @@ export class MemoryStore extends DurableObject {
         if(story.followups.some(q=>q.status==='pending'))fail(409,'Answer or skip the current question first.');
         const excerpts=excerptsFor(clips);
         if(!excerpts.length)fail(409,'Record or save more story text first.');
-        story.board={...await this.models.storyboard(clips,excerpts),revision:String(story.version),approved:false};
+        story.board={...await this.models.storyboard(clips,excerpts,story.details||{characters:[],place:'',period:''}),revision:String(story.version),approved:false};
         await this.save(story);return ok(story.board);
       }
     }
@@ -340,18 +452,18 @@ export class MemoryStore extends DurableObject {
       story.board={...next,revision:String(story.version)};
       await this.save(story);return ok(story.board);
     }
-    if(section==='comic')return this.comic(story,id,request);
+    if(section==='comic')return this.comic(story,id,request,action);
     if(section==='publish'){
       if(method==='POST'){
         approved(story);
         if((await jsonBody(request)).consent!==true)fail(400,'Listening link requires storyteller consent.');
         if(!groups(story).length)fail(409,'No recording to share.');
-        if(!story.token){story.token=randomToken();await this.save(story,{[shareKey(story.token)]:story.id});}
+        if(!story.token){story.token=randomToken();await this.snapshotShare(story);await this.save(story);}
         return ok(this.comicState(story,request));
       }
       if(method==='DELETE'){
-        if(story.token)await this.store.delete(shareKey(story.token));
-        story.token=null;await this.save(story);
+        for(const token of new Set([...(story.share_tokens||[]),story.token].filter(Boolean)))await this.store.delete(shareKey(token));
+        story.token=null;story.share_tokens=[];await this.save(story);
         return ok(currentBoard(story)?.approved?this.comicState(story,request):null);
       }
     }
@@ -384,7 +496,8 @@ export class MemoryStore extends DurableObject {
       if(clip.transcript_raw!==null)return ok(clip);
       const buffer=await this.store.get(clipKey(story.id,id));
       if(!buffer)fail(404,'Audio not found.');
-      clip.transcript_raw=await this.models.transcribe(buffer);clip.status='transcribed';
+      if(silentWav(buffer)){clip.transcript_raw='';clip.status='silent';}
+      else{clip.transcript_raw=await this.models.transcribe(buffer);clip.status='transcribed';}
       await this.save(story);return ok(clip);
     }
     if(method==='GET'&&action==='audio')return media(await this.store.get(clipKey(story.id,id)),'audio/wav');
@@ -417,20 +530,72 @@ export class MemoryStore extends DurableObject {
     }
     fail(404,'Not found.');
   }
-  async comic(story,action,request) {
+  async comic(story,action,request,indexValue) {
     const board=approved(story),method=request.method;
     if(!action&&method==='GET')return ok(this.comicState(story,request));
     if(action==='art'&&method==='GET'){
+      if(board.format===BOOK_FORMAT){
+        const index=indexValue===undefined?0:Number(indexValue);
+        if(!Number.isInteger(index)||index<0||index>=board.panels.length||!story.panel_art?.[index])fail(404,'Illustration not found.');
+        return media(await this.store.get(panelKey(story.id,index)),story.panel_art[index].mime);
+      }
       if(!story.art)fail(404,'Illustration not found.');
       return media(await this.store.get(artKey(story.id)),story.art.mime);
+    }
+    if(action==='panel'&&method==='PATCH'&&board.format===BOOK_FORMAT){
+      const index=Number(indexValue);
+      if(!Number.isInteger(index)||index<0||index>=board.panels.length)fail(422,'Choose a valid panel.');
+      const input=await jsonBody(request),old=board.panels[index];
+      const next={...old,caption:input.caption,scene:input.scene,source_start:null,source_end:null};
+      const candidate={...board,panels:board.panels.map((panel,i)=>i===index?next:panel)};
+      const validated=validateApproval(story,candidate);
+      if(JSON.stringify(validated.panels[index])!==JSON.stringify(old)){
+        if(story.token)await this.snapshotShare(story);
+        story.token=null;
+        await this.store.delete(panelKey(story.id,index));delete (story.panel_art||{})[index];
+        story.translations={};story.board=validated;await this.save(story);
+      }
+      return ok(this.comicState(story,request));
     }
     if(action==='generate'&&method==='POST'){
       const input=await jsonBody(request);
       if(input.redraw!==undefined&&typeof input.redraw!=='boolean')fail(422,'Invalid redraw value.');
+      if(board.format===BOOK_FORMAT){
+        const index=input.panel;
+        if(!Number.isInteger(index)||index<0||index>=board.panels.length)fail(422,'Choose a valid panel.');
+        const prior=story.panel_art?.[index];
+        if(prior&&!input.redraw)return ok(this.comicState(story,request));
+        if((story.panel_attempts?.[index]||prior?.attempts||0)>=3)fail(429,'Panel redraw limit reached.');
+        const details=story.details||{characters:[],place:'',period:''},references=[];
+        for(const [n,photo] of Object.entries(story.photos||{})){
+          const buffer=await this.store.get(photoKey(story.id,n));
+          if(buffer)references.push({...photo,buffer,label:'Approved photo for character '+(Number(n)+1)});
+        }
+        let result;
+        if(this.models.bookProvider(references.length>0)==='comic-factory-public-sdxl'){
+          if(input.consent_public!==true)fail(400,'Consent to the public SDXL service is required.');
+          result=await this.models.publicBookImage(board,board.panels[index],details,index,story.id,story.panel_attempts?.[index]||0);
+        }else{
+          const referenceKey=panelKey(story.id,'reference');
+          let buffer=await this.store.get(referenceKey);
+          if(!buffer){
+            const anchor=await this.models.bookImage(board,board.panels[0],details,0,references,448);
+            buffer=anchor.buffer;await this.store.put(referenceKey,buffer);
+          }
+          const anchor={buffer,mime:imageMime(buffer),label:'Identity and clothing character sheet only; do not copy pose or background'};
+          const panelReferences=references.length<4?[anchor,...references]:[anchor];
+          result=await this.models.bookImage(board,board.panels[index],details,index,panelReferences);
+        }
+        const attempts=(story.panel_attempts?.[index]||prior?.attempts||0)+1;
+        story.panel_attempts={...(story.panel_attempts||{}),[index]:attempts};
+        story.panel_art={...(story.panel_art||{}),[index]:{mime:result.mime,attempts,provider:result.provider||'workers-ai-flux',version:randomId()}};
+        await this.save(story,{[panelKey(story.id,index)]:result.buffer});
+        return ok(this.comicState(story,request));
+      }
       if(story.art&&!input.redraw)return ok(this.comicState(story,request));
       if(story.attempts>=3)fail(429,'Illustration attempt limit reached.');
-      story.attempts++;await this.save(story);
       const result=await this.models.image(board.panels[0].scene);
+      story.attempts++;
       story.art={mime:result.mime};await this.save(story,{[artKey(story.id)]:result.buffer});
       return ok(this.comicState(story,request));
     }
@@ -439,8 +604,24 @@ export class MemoryStore extends DurableObject {
       if(!Object.hasOwn(languages,language))fail(400,'Please select a supported comic language.');
       const translated=story.translations[language]||{};
       story.translations[language]=translated;
+      if(board.format===BOOK_FORMAT){
+        if(translated.title==null){translated.title=await this.models.translate(board.title,language);await this.save(story);}
+        translated.captions=translated.captions||[];
+        for(let i=0;i<board.panels.length;i++)if(translated.captions[i]==null){
+          translated.captions[i]=await this.models.translate(board.panels[i].caption,language);await this.save(story);
+        }
+        if(story.token){
+          const published=await this.store.get(shareKey(story.token));
+          if(published?.snapshot){published.snapshot.translations=this.translations(story);await this.store.put(shareKey(story.token),published);}
+        }
+        return ok(this.comicState(story,request));
+      }
       for(const [field,text] of [['title',board.title],['caption',board.panels[0].caption]]){
         if(translated[field]==null){translated[field]=await this.models.translate(text,language);await this.save(story);}
+      }
+      if(story.token){
+        const published=await this.store.get(shareKey(story.token));
+        if(published?.snapshot){published.snapshot.translations=this.translations(story);await this.store.put(shareKey(story.token),published);}
       }
       return ok(this.comicState(story,request));
     }

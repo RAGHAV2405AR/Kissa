@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { request } from '../api';
+import CharacterDetails from './CharacterDetails';
 
 const copy = {
   en: {
@@ -9,7 +10,7 @@ const copy = {
     title: 'Your storyboard', caption: 'Exact transcript excerpt', source: 'Source recording', scene: 'Illustration notes',
     approve: 'Bring your memory into your hands', approved: 'Your story is ready for comic creation.',
     question: 'Question', wait: 'Working…',
-    review: 'Review the single illustration for your story. Its caption must be an exact excerpt from your saved transcript.',
+    review: 'Review each scene of your comic. Its caption must be an exact excerpt from your saved transcript.',
     prompt: 'Record your answer here, or skip the question.',
     unavailable: 'Could not complete this action. Check your transcript and try again.',
     ready: 'Record a memory and save the transcript to begin.',
@@ -44,6 +45,11 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  const [details,setDetails]=useState({characters:[],place:'',period:''});
+  const [photos,setPhotos]=useState({});
+  const [editingDetails,setEditingDetails]=useState(false);
+  const automaticallyAsked=useRef(null);
+  const [voiceError,setVoiceError]=useState('');
   const path = '/stories/' + storyId;
   const ready = clips.some(clip => (clip.transcript_edited ?? clip.transcript_raw ?? '').trim()) &&
     clips.every(clip => clip.transcript_raw !== null || clip.transcript_edited !== null);
@@ -53,10 +59,10 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   useEffect(() => {
     let current = true;
     setLoading(true);
-    Promise.all([request(path + '/followups'), request(path + '/storyboard')])
-      .then(([savedQuestions, savedBoard]) => {
+    Promise.all([request(path + '/followups'), request(path + '/storyboard'), request(path + '/details')])
+      .then(([savedQuestions, savedBoard, profile]) => {
         if (current) {
-          setQuestions(savedQuestions); setBoard(savedBoard);
+          setQuestions(savedQuestions); setBoard(savedBoard); setDetails(profile.details); setPhotos(profile.photos);
           setEditing(Boolean(savedBoard && !savedBoard.approved));
         }
       })
@@ -73,7 +79,9 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   }
 
   async function voice(question) {
-    await request(path + '/followups/' + question.id + '/voice', { method: 'POST' });
+    setVoiceError('');
+    try{await request(path + '/followups/' + question.id + '/voice', { method: 'POST' });}
+    catch{setVoiceError(lang==='hi'?'आवाज़ उपलब्ध नहीं है। सवाल नीचे पढ़ें।':'Question audio is unavailable. You can read the question and answer or skip it.');return;}
     setQuestions(current => current.map(item => item.id === question.id ? { ...item, has_audio: true } : item));
   }
 
@@ -84,6 +92,12 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
       if (!question.has_audio) await voice(question);
     });
   }
+
+  useEffect(()=>{
+    if(loading||disabled||busy||!ready||questions.length||board?.approved||automaticallyAsked.current===storyId)return;
+    automaticallyAsked.current=storyId;
+    ask();
+  },[loading,disabled,busy,ready,questions.length,storyId,board?.approved]);
 
   function resolve(action) {
     return run(async () => {
@@ -122,6 +136,8 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
     <h2>{text.followups}</h2>
     <div className="panel followup-panel">
       {!ready && <p>{text.ready}</p>}
+      {voiceError&&<p role="status" className="notice">{voiceError}</p>}
+      {error&&!board&&<p role="alert" className="notice">{error}</p>}
       {questions.map(item => <article className="followup-question" key={item.id}>
         <strong>{text.question} {item.position + 1}</strong>
         <p>{item.question}</p>
@@ -144,8 +160,16 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
       {!pending && questions.length < 3 && !board?.approved && <button className="primary" disabled={locked || !ready} onClick={ask}>{busy ? text.wait : text.ask}</button>}
     </div>
     <h2>{text.title}</h2>
+    {(!board||editingDetails) && <CharacterDetails path={path} value={details} photos={photos} disabled={locked} onSave={setDetails} onPhotos={value=>{setPhotos(value);setBoard(null);setEditingDetails(false);}} onError={setError}/>}
+    {board && !board.approved && <button className="secondary-action" disabled={locked} onClick={()=>setEditingDetails(!editingDetails)}>{editingDetails?'Hide character details':'Edit character details'}</button>}
+    {board && editingDetails && <button className="primary" disabled={locked} onClick={()=>run(async()=>{
+      await request(path+'/details',{method:'PUT',body:JSON.stringify(details)});
+      setBoard(await request(path+'/storyboard',{method:'GET'}));
+      setEditingDetails(false);
+    })}>Save character details</button>}
     {pending && <p className="clip-note">{text.pending}</p>}
     {!board ? <button className="primary" disabled={locked || !ready || !!pending} onClick={() => run(async () => {
+      await request(path + '/details', {method:'PUT',body:JSON.stringify(details)});
       setBoard(await request(path + '/storyboard', { method: 'POST' }));
       setEditing(true);
     })}>{busy ? text.wait : text.generate}</button> : <>
@@ -156,7 +180,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
       </div>
       <div className="storyboard-grid">
         {board.panels.map((panel, index) => <article className="panel storyboard-panel" key={index}>
-          <h3>{text.panel}</h3>
+          <h3>{text.panel} {index+1}</h3>
           <label>{text.source}<select disabled={!editing || locked} value={panel.clip_id} onChange={event => updatePanel(index, 'clip_id', event.target.value)}>
             {clips.map((clip, index) => <option key={clip.id} value={clip.id}>{text.source} {index + 1}</option>)}
           </select></label>
@@ -168,7 +192,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
           <label>{text.scene}<textarea rows={4} disabled={!editing || locked} value={panel.scene} onChange={event => updatePanel(index, 'scene', event.target.value)}/></label>
         </article>)}
       </div>
-      {editing ? <button className="primary" disabled={locked || !ready || !!pending} onClick={approve}>{busy ? text.wait : text.approve}</button>
+      {editing ? <button className="primary" disabled={locked || !ready || !!pending || editingDetails} onClick={approve}>{busy ? text.wait : text.approve}</button>
         : <><p className="notice" role="status">{board.approved ? text.approved : text.review}</p>
           <div className="clip-actions">
             {board.approved && <button className="primary" disabled={locked || !ready} onClick={() => navigate('/comic/' + storyId)}>{text.approve}</button>}

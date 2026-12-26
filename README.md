@@ -15,7 +15,7 @@ Some of our best memories live in conversations: college days, road trips, spont
 - Help users recall memories through illustrated story prompts.
 - Capture conversations in English, Hindi and Hinglish.
 - Ask personalized follow-up questions to uncover meaningful details.
-- Transform approved memories into illustrated comics with translated reading options.
+- Transform approved memories into multi-panel, illustrated A5 comic books with swipe navigation and translated reading options.
 - Create printable keepsakes with QR codes that play the original storyteller's voice.
 
 ## Powered by Sarvam AI
@@ -68,6 +68,12 @@ Kissa validates caption references against the approved transcript and requires 
 
 The finished keepsake's QR code plays the original recorded voice of the storyteller.
 
+## Comic generation
+
+Kissa adapts the Apache-licensed AI Comic Factory panel workflow and uses its original SDXL 1.0 base model through the public Hugging Face SDXL Space for text-character stories. The hosted AI Comic Factory's own free inference service was discontinued. The original provider settings and scene-first prompts are used with Sarvam-generated, transcript-grounded storyboards. Explicitly consented photo-based stories use FLUX.2 Klein 4B through Cloudflare Workers AI for image-reference support.
+
+SDXL uses a shared free ZeroGPU allowance, so availability is limited. Before SDXL generation, Kissa asks permission to send the approved visual story text to the public inference service. It never sends reference photos or original audio to that endpoint.
+
 Together, these integrations support the flow from spoken memory to editable transcript, personalized follow-up conversation, approved storyboard and illustrated keepsake.
 
 ## Hackathon
@@ -88,4 +94,4 @@ The public website is deployed on Cloudflare Workers, with persistent cloud stor
 4. Generate the comic illustration and optionally translate its title and caption.
 5. Create a listening QR with consent and download or print the comic.
 
-Open **My memories** in the same browser to revisit or delete stories. The public hackathon deployment has shared AI usage limits and a five-minute recording limit per memory.
+Open **My memories** in the same browser to revisit or delete stories. The public hackathon deployment has shared AI usage limits and a five-minute total recording limit per memory (including follow-up answers). The public deployment also enforces a daily memory-creation limit per network.
