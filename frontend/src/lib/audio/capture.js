@@ -3,7 +3,7 @@ import { encodeWav } from './wav';
 /** Capture mono PCM in short chunks for progressive transcription. */
 export async function startCapture(onClip) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } });
-  const context = new AudioContext();
+  let context;
   let lock;
   let source;
   let node;
@@ -19,6 +19,7 @@ export async function startCapture(onClip) {
     onClip(wav);
   }
   try {
+    context = new AudioContext();
     await context.audioWorklet.addModule('/capture-worklet.js');
     source = context.createMediaStreamSource(stream);
     node = new AudioWorkletNode(context, 'kissa-capture');
@@ -39,22 +40,26 @@ export async function startCapture(onClip) {
       async stop() {
         if (stopped) return;
         stopped = true;
-        source.disconnect();
-        await new Promise(resolve => {
-          finishFlush = resolve;
-          node.port.postMessage('flush');
-          setTimeout(resolve, 500);
-        });
-        emit();
-        node.disconnect();
-        stream.getTracks().forEach(track => track.stop());
-        await context.close();
-        await lock?.release();
+        try {
+          source.disconnect();
+          await new Promise(resolve => {
+            finishFlush = resolve;
+            node.port.postMessage('flush');
+            setTimeout(resolve, 500);
+          });
+          emit();
+        } finally {
+          node.port.onmessage = null;
+          node.disconnect();
+          stream.getTracks().forEach(track => track.stop());
+          await context.close();
+          if (lock && !lock.released) await lock.release();
+        }
       }
     };
   } catch (error) {
     stream.getTracks().forEach(track => track.stop());
-    await context.close();
+    if (context && context.state !== 'closed') await context.close();
     throw error;
   }
 }

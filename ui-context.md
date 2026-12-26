@@ -98,7 +98,7 @@ shadcn/ui on Tailwind, in `components/ui/`. Add through the CLI.
   storyboards directly in review mode.
 - Comic studio: dedicated page with a centered comic-page preview, title,
   one approved caption and illustration area.
-  Display pending artwork and QR placeholders until generation is implemented.
+  Keep the title and caption on a centered orange-and-cream paper layout. Show private generated artwork or the text keepsake, with generation, redraw, PDF and print controls outside the paper. Add a listening QR only after storyteller consent. The listening page opens in the same tab, with a Back to comic book link when reached from the studio. Revocation removes the QR and resets the consent control. My memories offers confirmed deletion of a comic or unfinished draft.
 - Print: one A4 portrait keepsake per story with title, illustration,
   caption and QR. Print CSS hides all app controls.
 

@@ -17,7 +17,7 @@ const words = {
     transcript: 'Your transcript', clip: 'Recording', back: 'My memories', loading: 'Loading…',
     error: 'Something went wrong. Please retry.', mic: 'Microphone unavailable. Allow microphone access and try again.',
     pending: 'Audio saved on this device. Retry to upload it.', unavailable: 'Audio saved. Transcription is unavailable; retry when connected.',
-    startHint: 'Speak naturally in Hindi or Hinglish. You can stop whenever you like.',
+    startHint: 'Speak naturally in English, Hindi or Hinglish. You can stop whenever you like.',
     stopHint: 'Finish recording before leaving this page.', saveFailed: 'Audio could not be stored on this device. Please stop and check available storage.',
   },
   hi: {
@@ -30,7 +30,7 @@ const words = {
     transcript: 'आपकी लिखित बातचीत', clip: 'रिकॉर्डिंग', back: 'मेरी यादें', loading: 'लोड हो रहा है…',
     error: 'कुछ गलत हुआ। फिर प्रयास करें।', mic: 'माइक्रोफ़ोन उपलब्ध नहीं है। अनुमति देकर फिर प्रयास करें।',
     pending: 'ऑडियो इस डिवाइस पर सहेजा गया है। फिर भेजने की कोशिश करें।', unavailable: 'ऑडियो सहेजा गया है। लिखित रूप उपलब्ध नहीं है। फिर कोशिश करें।',
-    startHint: 'हिंदी या हिंग्लिश में स्वाभाविक ढंग से बोलें। जब चाहें रुक सकते हैं।',
+    startHint: 'अंग्रेज़ी, हिंदी या हिंग्लिश में स्वाभाविक ढंग से बोलें। जब चाहें रुक सकते हैं।',
     stopHint: 'इस पेज से जाने से पहले रिकॉर्डिंग रोकें।', saveFailed: 'डिवाइस में ऑडियो सहेज नहीं सके। रिकॉर्डिंग रोककर स्टोरेज जाँचें।',
   },
 };
@@ -114,10 +114,9 @@ export default function Record({ lang }) {
   async function deliver(clip) {
     const path = '/stories/' + storyId + '/clips/' + clip.id;
     try {
-      let result;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          result = await request(path + '?position=' + clip.position + (clip.recordingId ? '&recording_id=' + clip.recordingId : ''), {
+          await request(path + '?position=' + clip.position + (clip.recordingId ? '&recording_id=' + clip.recordingId : ''), {
             method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: clip.audio,
           });
           break;
@@ -209,11 +208,16 @@ export default function Record({ lang }) {
 
   async function stop() {
     setState('saving');
-    await capture.current?.stop();
-    capture.current = null;
-    await Promise.all(pendingWrites.current);
-    await uploads.current;
-    if (mounted.current) { setState('ready'); setRecordingTarget(null); setActiveRecordingId(null); }
+    try {
+      await capture.current?.stop();
+    } catch {
+      if (mounted.current) setError('mic');
+    } finally {
+      capture.current = null;
+      await Promise.allSettled(pendingWrites.current);
+      await uploads.current;
+      if (mounted.current) { setState('ready'); setRecordingTarget(null); setActiveRecordingId(null); }
+    }
   }
 
   const active = ['starting', 'recording', 'saving'].includes(state);

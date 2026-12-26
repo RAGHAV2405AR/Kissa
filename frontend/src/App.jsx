@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import { templates } from './templates';
 import { request } from './api';
+import { pendingFor, removePending } from './lib/audio/pending';
 import Record from './pages/Record.jsx';
 import ComicStudio from './pages/ComicStudio.jsx';
+import Listen from './pages/Listen.jsx';
 
 const content = {
   en: { how:'How it works', memories:'My memories', headline:'Good times. Great stories.', subtitle:'Turn conversations with friends and loved ones into comics you can hear.', start:'Start a memory', stories:'What’s your story?', pick:'Pick a prompt to bring a memory back.', consent:'Before we begin', consentText:'Ask the storyteller if they agree to have this memory recorded and used to create a comic.', agree:'The storyteller agrees to recording and creating a comic.', continue:'Save and continue', empty:'Your stories will live here.', emptyText:'Start with a moment you share with a friend or a family member.', steps:['Tell a memory in your own voice.', 'Answer a few questions and approve your story.', 'Read your illustrated keepsake and hear the original voice.'], saved:'Your memory draft is ready.', next:'Recording arrives in Part 2.', retry:'Try again', error:'Could not connect. Please try again.', free:'Tell us about a moment you still remember.', draft:'Draft', loading:'Loading memories…' },
@@ -107,6 +109,8 @@ function Memories({ text, lang }) {
   const [stories, setStories] = useState(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [deleting, setDeleting] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
   useEffect(() => {
     let active = true;
     request('/stories').then(data => { if (active) setStories(data); }).catch(() => { if (active) setError(true); });
@@ -115,12 +119,40 @@ function Memories({ text, lang }) {
   const comics = stories?.filter(story => story.comic_ready) ?? [];
   const drafts = stories?.filter(story => !story.comic_ready) ?? [];
   const english = lang === 'en';
+
+  async function deleteMemory(id) {
+    if (!window.confirm(english
+      ? 'Permanently delete this memory, its recordings, comic and listening link?'
+      : 'इस याद, उसकी रिकॉर्डिंग, कॉमिक और सुनने के लिंक को हमेशा के लिए हटाएँ?')) return;
+    setDeleting(id);
+    setDeleteError('');
+    try {
+      const pending = await pendingFor(id);
+      await request('/stories/' + id, { method: 'DELETE' });
+      setStories(current => current.filter(story => story.id !== id));
+      await Promise.all(pending.map(clip => removePending(clip.id)));
+    } catch {
+      setDeleteError(english ? 'Could not complete deletion. Please retry or reload.' : 'याद पूरी तरह नहीं हट सकी। फिर कोशिश करें।');
+    } finally {
+      setDeleting(null);
+    }
+  }
+
+  function deleteButton(story) {
+    return <button className="memory-delete" disabled={deleting !== null}
+      onClick={() => deleteMemory(story.id)} aria-label={(english ? 'Delete memory ' : 'याद हटाएँ ') + (story.title || '')}>
+      {deleting === story.id ? '…' : english ? 'Delete memory' : 'याद हटाएँ'}
+    </button>;
+  }
+
   return <main className="inner memory-library"><h1>{text.memories}</h1>
+    {deleteError && <p role="alert">{deleteError}</p>}
     {params.get('created') === '1' && <p className="notice" role="status">{text.saved}</p>}
     {error ? <><p role="alert">{text.error}</p><button className="primary" onClick={() => { setError(false); setAttempt(attempt + 1); }}>{text.retry}</button></> : stories === null ? <p role="status">{text.loading}</p> : <>
       {comics.length ? <div className="comic-library-grid">
-        {comics.map(story => <Link className="library-book" key={story.id} to={'/comic/' + story.id}>
-          <div className="library-book-cover">
+        {comics.map(story => <article className="library-book-item" key={story.id}><Link className="library-book" to={'/comic/' + story.id}>
+          <div className={"library-book-cover" + (story.art_ready ? " has-art" : "")}>
+            {story.art_ready && <img src={'/api/stories/' + story.id + '/comic/art'} alt=""/>}
             <span className="library-book-brand">Kissa</span>
             <h2>{story.title}</h2>
             <span className="library-book-mark" aria-hidden="true">✦</span>
@@ -129,7 +161,7 @@ function Memories({ text, lang }) {
             <span>{new Date(story.created_at).toLocaleDateString(lang)}</span>
             <strong>{english ? 'Open comic' : 'कॉमिक खोलें'} →</strong>
           </div>
-        </Link>)}
+        </Link>{deleteButton(story)}</article>)}
       </div> : <div className="panel">
         <h2>{english ? 'Your comics will appear here.' : 'आपकी कॉमिक्स यहाँ दिखाई देंगी।'}</h2>
         <p>{english ? 'Finish a story to add its comic to your collection.' : 'अपनी कॉमिक संग्रह में जोड़ने के लिए कहानी पूरी करें।'}</p>
@@ -140,7 +172,7 @@ function Memories({ text, lang }) {
         <div className="draft-list">{drafts.map(story => <article className="draft-row" key={story.id}>
           <div><h3>{story.title || templates.find(item => item.id === story.template_id)?.[lang] || (english ? 'Untitled draft' : 'बिना नाम की कहानी')}</h3>
             <p>{new Date(story.created_at).toLocaleDateString(lang)}</p></div>
-          <Link className="secondary-action" to={'/record/' + story.id}>{english ? 'Continue draft' : 'कहानी जारी रखें'} →</Link>
+          <div className="draft-actions"><Link className="secondary-action" to={'/record/' + story.id}>{english ? 'Continue draft' : 'कहानी जारी रखें'} →</Link>{deleteButton(story)}</div>
         </article>)}</div>
       </details>}
     </>}
@@ -157,6 +189,6 @@ export default function App() {
         <div className="languages"><button className={lang === 'en' ? 'selected' : ''} aria-pressed={lang === 'en'} onClick={() => setLang('en')}>English</button><span>/</span><button className={lang === 'hi' ? 'selected' : ''} aria-pressed={lang === 'hi'} onClick={() => setLang('hi')}>हिंदी</button></div>
       </nav>
     </header>
-    <Routes><Route path="/" element={<Home text={text} lang={lang}/>}/><Route path="/start" element={<Start text={text} lang={lang}/>}/><Route path="/record/:storyId" element={<Record lang={lang}/>}/><Route path="/comic/:storyId" element={<ComicStudio lang={lang}/>}/><Route path="/memories" element={<Memories text={text} lang={lang}/>}/><Route path="/how-it-works" element={<main className="inner"><h1>{text.how}</h1><ol className="steps">{text.steps.map(step => <li className="panel" key={step}>{step}</li>)}</ol><Link className="primary" to="/start">{text.start} →</Link></main>}/><Route path="*" element={<Home text={text} lang={lang}/>}/></Routes>
+    <Routes><Route path="/" element={<Home text={text} lang={lang}/>}/><Route path="/start" element={<Start text={text} lang={lang}/>}/><Route path="/record/:storyId" element={<Record lang={lang}/>}/><Route path="/comic/:storyId" element={<ComicStudio lang={lang}/>}/><Route path="/listen/:token" element={<Listen lang={lang}/>}/><Route path="/memories" element={<Memories text={text} lang={lang}/>}/><Route path="/how-it-works" element={<main className="inner"><h1>{text.how}</h1><ol className="steps">{text.steps.map(step => <li className="panel" key={step}>{step}</li>)}</ol><Link className="primary" to="/start">{text.start} →</Link></main>}/><Route path="*" element={<Home text={text} lang={lang}/>}/></Routes>
   </>;
 }

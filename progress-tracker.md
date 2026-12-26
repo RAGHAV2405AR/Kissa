@@ -1,10 +1,10 @@
 # Progress Tracker
 
 ## Current Phase
-- Part 3 implementation and final local review complete on feature/part-3-ai-storyboard. Live integrations verified; extended real-phone testing and hosted deployment remain pending.
+- Part 4 implementation and local review complete on feature/part-4-comic-keepsake. Live Gemini image generation, deployed QR scanning and extended real-phone recording remain pending.
 
 ## Current Goal
-- Validate the personalized question to approved storyboard experience on a real friend and family story.
+- Complete the public release checks with live image generation and a real friend and family story.
 
 ## Completed
 - Context audit: clarified recurring conversation, consent, publication, retries, and submission deadline.
@@ -120,13 +120,36 @@ Multiple smaller commits are fine. Never include credentials or personal media.
 
 ### Part 4 — Dec 28: Comics and listening keepsakes
 
-- [ ] Implement optional character photos, reference sheets, panel rendering
-      and single-panel redraw with budget limits and fallback layout.
-- [ ] Render approved captions and bubbles; create A4 print layout and QR.
-- [ ] Implement explicit publication, read-only listening page with original
-      voice, revocation and story deletion.
-- Check: an approved memory prints, its QR opens on another phone and plays
-  original audio, and the fallback works if image generation fails.
+- [x] Single-panel Gemini image adapter, manual redraw, cached artwork and
+      three-attempt budget per story. Text keepsake fallback remains downloadable.
+- [x] A4 PDF download and browser print, retaining the approved caption and QR.
+- [x] Explicit publication, revocable random listening link and read-only original
+      audio playback. Changed story revisions invalidate existing links.
+- [x] Local regression checks for approval, cached artwork, attempt limits,
+      ownership, publication, playback and revocation with synthetic fixtures.
+- [x] Local browser review: one-panel studio with the full approved caption,
+      same-tab listening page and return link, QR publication/revocation and
+      fresh consent on republishing. Audio metadata loaded successfully.
+- [x] Responsive comic checks at 360 and 768 pixels, mobile library check,
+      Hindi library labels and browser error-log check.
+- [x] Downloaded compressed A4 PDF from the production build with caption and
+      QR; sample export approximately 130 KB.
+- [x] Added confirmed deletion from My memories for completed comics and drafts.
+      Owner-only deletion cascades through recordings, transcripts, follow-ups,
+      approved story, artwork and share tokens; local pending clips are removed.
+- [x] Hardened story edits, new audio and approvals against stale QR access.
+      Added no-store API headers, referrer protection, safe error responses,
+      image payload checks, microphone cleanup and fresh consent after revocation.
+- [x] Five regression tests passed, including malformed audio, cached/retried
+      transcription, image response validation, missing and failing image
+      provider, publication, deletion, ownership and stale-link invalidation.
+      Frontend production build passed; npm production dependency audit reports
+      zero known vulnerabilities. No additional paid provider calls used.
+- [ ] Live Gemini image-generation call (credential missing).
+- [ ] Optional reference-photo workflow (deferred; single-scene text-to-image is
+      the core Part 4 implementation).
+- [ ] Verify the printed QR on another phone after public HTTPS deployment.
+      Set GEMINI_API_KEY and KISSA_PUBLIC_URL privately in the backend environment.
 - Suggested commit: `feat: generate illustrated keepsakes and voice QR links`
 
 ### Part 5 — Dec 29: Release and submission
@@ -177,7 +200,7 @@ Never cut: the teller's real voice, approved captions, the printed page,
 - Short WAV clips instead of batch STT: 30s sync limit, and clips
   map to panels.
 - No login: saves a day; edit cookie plus random share token.
-- Browser print instead of a PDF library: reliable Devanagari.
+- Browser-rendered text for native print and one-page A4 PDF export, preserving Devanagari.
 - Text overlaid by the app: image models can garble Hindi.
 
 ## Session Notes

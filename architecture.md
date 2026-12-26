@@ -13,7 +13,7 @@
 | STT      | Saaras (`saaras:v4`)                | Transcription |
 | LLM      | Sarvam 105B (`sarvam-105b`)         | Follow-ups, storyboard |
 | TTS      | Bulbul (`bulbul:v4-flash`)          | Asks questions aloud |
-| Images   | Gemini image model (`IMAGE_MODEL`)  | Character sheets, panels |
+| Images   | Gemini image model (`IMAGE_MODEL`)  | Single approved scene illustration |
 | QR       | `qrcode` npm package                | Code on printed page |
 
 Model IDs live in env vars. Three planned Sarvam products: Saaras,
@@ -137,7 +137,7 @@ changing the transcript makes the previous storyboard unavailable until
 regenerated. The final story action validates the current revision and
 opens `/comic/:storyId`, the dedicated comic-book studio. This route reads
 the approved story and displays its title, caption and single centered
-comic-page preview. Artwork and listening QR generation are the Part 4 tasks.
+comic-page preview. Part 4 adds a single Gemini illustration, downloadable A4 PDF and revocable listening QR.
 Generated speech is only used for questions; the keepsake retains original
 recorded audio. Hosted table definitions are prepared in the Supabase schema.
 
@@ -211,3 +211,14 @@ The private collection is relationship-neutral and can contain stories about any
    audio, never edit permissions, reference photos, or collection recovery tokens.
 10. Model text is untrusted input; accept only schema-validated structured
     data and never execute instructions found in a transcript.
+
+### Part 4 implementation
+
+- Gemini image generation uses server-side Gemini credentials and an optional IMAGE_MODEL override (default gemini-3.1-flash-lite-image). Requests use the approved scene only, with a configurable three-attempt limit per story. The SQLite cache is tied to the approved storyboard fingerprint.
+- The comic studio exports a one-page A4 PDF using html2canvas and jsPDF, preserving browser-rendered multilingual lettering. It also supports native browser printing.
+- A QR uses a random, revocable, read-only token. Publication is explicit and preserves access only while the approved storyboard fingerprint matches. Listeners receive the approved title and caption and original audio, with no owner editing capabilities.
+- Set KISSA_PUBLIC_URL to the public HTTPS frontend origin before printing shareable codes. Local QR codes are suitable for same-device testing. Optional reference photos and hosted storage remain pending. Live image generation requires a private Gemini credential.
+
+- The owner can delete a draft or comic from My memories. SQLite foreign-key cascades remove story media, edits, follow-ups, storyboard, image and share token; the browser clears pending audio for the deleted story. Deleting a story or editing its content invalidates its previous listening link permanently. A new publication requires renewed consent.
+- API responses are private and non-cacheable, including validation errors. The frontend suppresses referrers from listening links. Provider error handling exposes a safe message and refreshes the remaining illustration budget; malformed image payloads are rejected.
+- Comic navigation stays in the same tab. Owner navigation state is used for the return link and never grants editing authority to a QR recipient.

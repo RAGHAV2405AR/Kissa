@@ -4,6 +4,9 @@ import io
 import wave
 import json
 import logging
+import hashlib
+import secrets
+import time
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,10 +15,12 @@ from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, StrictBool
 from dotenv import load_dotenv
 from .sarvam.stt import transcribe
 from .sarvam import chat, tts
+from .images import gemini
 from .story.storyboard import assemble_storyboard, exact_excerpts, fallback_storyboard, revision, validate_panels
 
 load_dotenv(Path(__file__).parent.parent / ".env")
@@ -69,6 +74,13 @@ def connection() -> Iterator[sqlite3.Connection]:
             except sqlite3.OperationalError as exc:
                 if "duplicate column" not in str(exc):
                     raise
+        db.execute("""CREATE TABLE IF NOT EXISTS comic_art (
+            story_id TEXT PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
+            board_key TEXT NOT NULL, image BLOB, mime TEXT, attempts INTEGER NOT NULL,
+            started REAL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS comic_shares (
+            story_id TEXT PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
+            board_key TEXT NOT NULL, token TEXT NOT NULL UNIQUE)""")
         yield db
 
 
@@ -100,9 +112,16 @@ def check_origin(request: Request) -> None:
         raise HTTPException(403, "Invalid origin")
 
 
+def invalidate_publication(db: sqlite3.Connection, story_id: str) -> None:
+    db.execute("DELETE FROM comic_shares WHERE story_id = ?", (story_id,))
+    db.execute("UPDATE storyboards SET approved = 0 WHERE story_id = ?", (story_id,))
+
+
 def clip_metadata(db: sqlite3.Connection, clip_id: str) -> dict:
     row = db.execute("""SELECT id, story_id, position, duration_ms, transcript_raw, recording_id,
                          transcript_edited, status FROM clips WHERE id = ?""", (clip_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Clip not found")
     return dict(row)
 
 
@@ -136,6 +155,21 @@ def recording_groups(db: sqlite3.Connection, story_id: str) -> list[dict]:
                        "clip_ids": [part["id"] for part in parts],
                        "pending_clips": [part["id"] for part in parts if part["transcript_raw"] is None]})
     return result
+
+
+@app.middleware("http")
+async def protect_api_responses(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"ok": False, "error": "Invalid request. Check the supplied fields."})
 
 
 @app.exception_handler(HTTPException)
@@ -173,6 +207,12 @@ def list_stories(request: Request, response: Response) -> dict:
                 board = None
             story["title"] = board["title"] if board else None
             story["comic_ready"] = bool(board and board["approved"])
+            story["art_ready"] = False
+            if story["comic_ready"]:
+                key = hashlib.sha256(json.dumps(board, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+                story["art_ready"] = bool(db.execute(
+                    "SELECT 1 FROM comic_art WHERE story_id=? AND board_key=? AND image IS NOT NULL",
+                    (story["id"], key)).fetchone())
             memories.append(story)
         return {"ok": True, "data": memories}
 
@@ -205,6 +245,15 @@ def get_story(story_id: UUID, request: Request) -> dict:
                                      "recordings": recording_groups(db, story_id.hex)}}
 
 
+@app.delete("/api/stories/{story_id}")
+def delete_story(story_id: UUID, request: Request) -> dict:
+    check_origin(request)
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        db.execute("DELETE FROM stories WHERE id=?", (story_id.hex,))
+        return {"ok": True, "data": None}
+
+
 @app.put("/api/stories/{story_id}/clips/{clip_id}")
 async def upload_clip(story_id: UUID, clip_id: UUID, position: int, request: Request,
                       recording_id: UUID | None = None) -> dict:
@@ -228,6 +277,7 @@ async def upload_clip(story_id: UUID, clip_id: UUID, position: int, request: Req
     except (wave.Error, EOFError, ValueError):
         raise HTTPException(400, "Invalid 16 kHz mono WAV clip")
     with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
         owned_story(db, request, story_id.hex)
         existing = db.execute("SELECT story_id, position, audio, recording_id FROM clips WHERE id = ?", (str(clip_id),)).fetchone()
         if existing:
@@ -242,6 +292,7 @@ async def upload_clip(story_id: UUID, clip_id: UUID, position: int, request: Req
                             str(recording_id) if recording_id is not None else None))
             except sqlite3.IntegrityError:
                 raise HTTPException(409, "Clip position conflict")
+            invalidate_publication(db, story_id.hex)
         return {"ok": True, "data": clip_metadata(db, str(clip_id))}
 
 
@@ -261,8 +312,9 @@ def transcribe_clip(story_id: UUID, clip_id: UUID, request: Request) -> dict:
     except Exception:
         raise HTTPException(503, "Audio is saved. Transcription is unavailable; please retry.")
     with connection() as db:
-        db.execute("UPDATE clips SET transcript_raw = ?, status = 'transcribed' WHERE id = ? AND transcript_raw IS NULL",
-                   (result, str(clip_id)))
+        owned_story(db, request, story_id.hex)
+        db.execute("UPDATE clips SET transcript_raw = ?, status = 'transcribed' WHERE id = ? AND story_id = ? AND transcript_raw IS NULL",
+                   (result, str(clip_id), story_id.hex))
         return {"ok": True, "data": clip_metadata(db, str(clip_id))}
 
 
@@ -270,11 +322,16 @@ def transcribe_clip(story_id: UUID, clip_id: UUID, request: Request) -> dict:
 def edit_clip(story_id: UUID, clip_id: UUID, body: TranscriptInput, request: Request) -> dict:
     check_origin(request)
     with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
         owned_story(db, request, story_id.hex)
+        before = db.execute("SELECT transcript_edited, transcript_raw FROM clips WHERE id=? AND story_id=?",
+                            (str(clip_id), story_id.hex)).fetchone()
         updated = db.execute("UPDATE clips SET transcript_edited = ? WHERE id = ? AND story_id = ?",
                              (body.transcript, str(clip_id), story_id.hex))
         if not updated.rowcount:
             raise HTTPException(404, "Clip not found")
+        if body.transcript != (before["transcript_edited"] if before["transcript_edited"] is not None else before["transcript_raw"]):
+            invalidate_publication(db, story_id.hex)
         return {"ok": True, "data": clip_metadata(db, str(clip_id))}
 
 
@@ -299,15 +356,19 @@ def find_recording(db: sqlite3.Connection, story_id: str, recording_id: str) -> 
 def get_recording_audio(story_id: UUID, recording_id: UUID, request: Request) -> Response:
     with connection() as db:
         owned_story(db, request, story_id.hex)
-        recording = find_recording(db, story_id.hex, str(recording_id))
-        buffer = io.BytesIO()
-        with wave.open(buffer, "wb") as combined:
-            combined.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
-            for clip_id in recording["clip_ids"]:
-                row = db.execute("SELECT audio FROM clips WHERE id = ?", (clip_id,)).fetchone()
-                with wave.open(io.BytesIO(row["audio"]), "rb") as part:
-                    combined.writeframesraw(part.readframes(part.getnframes()))
-        return Response(buffer.getvalue(), media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
+        return recording_audio(db, story_id.hex, str(recording_id))
+
+
+def recording_audio(db, story_id: str, recording_id: str) -> Response:
+    recording = find_recording(db, story_id, recording_id)
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as combined:
+        combined.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        for clip_id in recording["clip_ids"]:
+            row = db.execute("SELECT audio FROM clips WHERE id = ?", (clip_id,)).fetchone()
+            with wave.open(io.BytesIO(row["audio"]), "rb") as part:
+                combined.writeframesraw(part.readframes(part.getnframes()))
+    return Response(buffer.getvalue(), media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
 
 
 @app.patch("/api/stories/{story_id}/recordings/{recording_id}")
@@ -315,11 +376,15 @@ def edit_recording(story_id: UUID, recording_id: UUID, body: RecordingTranscript
                    request: Request) -> dict:
     check_origin(request)
     with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
         owned_story(db, request, story_id.hex)
-        find_recording(db, story_id.hex, str(recording_id))
+        recording = find_recording(db, story_id.hex, str(recording_id))
+        previous = recording["transcript_edited"] if recording["transcript_edited"] is not None else recording["transcript_raw"]
         db.execute("""INSERT INTO recording_edits VALUES (?, ?, ?)
                       ON CONFLICT(story_id, recording_id) DO UPDATE SET transcript=excluded.transcript""",
                    (story_id.hex, str(recording_id), body.transcript))
+        if body.transcript != previous:
+            invalidate_publication(db, story_id.hex)
         return {"ok": True, "data": find_recording(db, story_id.hex, str(recording_id))}
 
 class FollowupResolution(BaseModel):
@@ -377,6 +442,7 @@ def create_followup(story_id: UUID, request: Request) -> dict:
         result = chat.fallback_followup(context)
         generation_mode = "fallback"
     with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
         if revision(transcript_context(db, story_id.hex)) != revision(clips):
             raise HTTPException(409, "Transcript changed; generate again")
         current = followup_rows(db, story_id.hex)
@@ -387,6 +453,7 @@ def create_followup(story_id: UUID, request: Request) -> dict:
                       start_position, status, audio, generation_mode)
                       VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, ?)""",
                    (question_id, story_id.hex, len(previous), result.question, result.language, start, generation_mode))
+        invalidate_publication(db, story_id.hex)
         return {"ok": True, "data": followup_rows(db, story_id.hex)[-1]}
 
 
@@ -495,8 +562,15 @@ def generate_storyboard(story_id: UUID, request: Request) -> dict:
         generation_mode = "fallback"
     panels = validate_panels(proposal, clips)
     with connection() as db:
-        if revision(transcript_context(db, story_id.hex)) != revision(clips):
+        db.execute("BEGIN IMMEDIATE")
+        latest = transcript_context(db, story_id.hex)
+        if revision(latest) != revision(clips):
             raise HTTPException(409, "Transcript changed; generate again")
+        saved = current_storyboard(db, story_id.hex, latest)
+        if saved:
+            return {"ok": True, "data": saved}
+        if any(row["status"] == "pending" for row in followup_rows(db, story_id.hex)):
+            raise HTTPException(409, "Answer or skip the current question first")
         data = {"title": proposal.title, "panels": panels,
                 "generation_mode": generation_mode}
         db.execute("""INSERT INTO storyboards (story_id, revision, proposal) VALUES (?, ?, ?)
@@ -510,17 +584,167 @@ def generate_storyboard(story_id: UUID, request: Request) -> dict:
 def approve_storyboard(story_id: UUID, body: StoryboardApproval, request: Request) -> dict:
     check_origin(request)
     with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
         owned_story(db, request, story_id.hex)
         clips = transcript_context(db, story_id.hex)
         saved = current_storyboard(db, story_id.hex, clips)
         if body.revision != revision(clips) or not saved:
             raise HTTPException(409, "Transcript changed; generate a new storyboard")
+        if any(row["status"] == "pending" for row in followup_rows(db, story_id.hex)):
+            raise HTTPException(409, "Answer or skip the current question first")
         try:
             panels = validate_panels(body, clips)
         except ValueError:
             raise HTTPException(400, "Every caption must be an exact, unique excerpt from its selected transcript")
         data = {"title": body.title, "panels": panels,
                 "generation_mode": saved.get("generation_mode", "sarvam")}
+        if saved["title"] != body.title or saved["panels"] != panels:
+            invalidate_publication(db, story_id.hex)
         db.execute("UPDATE storyboards SET proposal = ?, approved = 1 WHERE story_id = ?",
                    (json.dumps(data, ensure_ascii=False), story_id.hex))
         return {"ok": True, "data": current_storyboard(db, story_id.hex, clips)}
+
+# Part 4: an approved, single-page comic and revocable listening link.
+class ComicGeneration(BaseModel):
+    redraw: StrictBool = False
+
+
+class ComicPublication(BaseModel):
+    consent: StrictBool
+
+
+def approved_comic(db, story_id: str) -> tuple[dict, str]:
+    board = current_storyboard(db, story_id, transcript_context(db, story_id))
+    if not board or not board["approved"]:
+        raise HTTPException(409, "Approve your current story first")
+    key = hashlib.sha256(json.dumps(board, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return board, key
+
+
+def comic_state(db, story_id: str) -> dict:
+    board, key = approved_comic(db, story_id)
+    art = db.execute("SELECT board_key, image IS NOT NULL AS ready, attempts, started FROM comic_art WHERE story_id=?", (story_id,)).fetchone()
+    share = db.execute("SELECT token FROM comic_shares WHERE story_id=? AND board_key=?", (story_id, key)).fetchone()
+    token = share["token"] if share else None
+    public_url = os.getenv("KISSA_PUBLIC_URL", "").rstrip("/")
+    return {**board, "art_ready": bool(art and art["ready"] and art["board_key"] == key),
+            "art_version": art["attempts"] if art else 0,
+            "provider_ready": gemini.configured(),
+            "attempts_remaining": max(0, int(os.getenv("KISSA_IMAGE_ATTEMPT_LIMIT", "3")) - (art["attempts"] if art else 0)),
+            "token": token, "listen_url": public_url + "/listen/" + token if token and public_url else None}
+
+
+@app.get("/api/stories/{story_id}/comic")
+def get_comic(story_id: UUID, request: Request):
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        return {"ok": True, "data": comic_state(db, story_id.hex)}
+
+
+@app.post("/api/stories/{story_id}/comic/generate")
+def render_comic(story_id: UUID, body: ComicGeneration, request: Request):
+    check_origin(request)
+    sid = story_id.hex
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        owned_story(db, request, sid)
+        board, key = approved_comic(db, sid)
+        art = db.execute("SELECT * FROM comic_art WHERE story_id=?", (sid,)).fetchone()
+        if art and art["board_key"] == key and art["image"] and not body.redraw:
+            return {"ok": True, "data": comic_state(db, sid)}
+        if not gemini.configured():
+            raise HTTPException(503, "Image provider is not configured")
+        if art and art["started"] and time.time() - art["started"] < 180:
+            raise HTTPException(409, "An illustration is already being generated")
+        attempts = (art["attempts"] if art else 0) + 1
+        if attempts > int(os.getenv("KISSA_IMAGE_ATTEMPT_LIMIT", "3")):
+            raise HTTPException(429, "Illustration attempt limit reached")
+        db.execute("""INSERT INTO comic_art(story_id,board_key,attempts,started) VALUES (?,?,?,?)
+            ON CONFLICT(story_id) DO UPDATE SET attempts=excluded.attempts, started=excluded.started""",
+            (sid, key, attempts, time.time()))
+    try:
+        image, mime = gemini.generate_image(board["panels"][0]["scene"])
+        with connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if approved_comic(db, sid)[1] != key:
+                raise HTTPException(409, "Story changed during illustration")
+            db.execute("UPDATE comic_art SET board_key=?, image=?, mime=?, started=NULL WHERE story_id=? AND attempts=?",
+                       (key, image, mime, sid, attempts))
+            return {"ok": True, "data": comic_state(db, sid)}
+    except Exception as exc:
+        with connection() as db:
+            db.execute("UPDATE comic_art SET started=NULL WHERE story_id=? AND attempts=?", (sid, attempts))
+        if isinstance(exc, HTTPException):
+            raise
+        logger.warning("Comic image generation failed: %s", type(exc).__name__)
+        raise HTTPException(502, "Illustration could not be generated. Try again.")
+
+
+@app.get("/api/stories/{story_id}/comic/art")
+def comic_image(story_id: UUID, request: Request):
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        _, key = approved_comic(db, story_id.hex)
+        art = db.execute("SELECT image,mime FROM comic_art WHERE story_id=? AND board_key=?", (story_id.hex, key)).fetchone()
+        if not art or not art["image"]:
+            raise HTTPException(404, "Illustration not found")
+        return Response(art["image"], media_type=art["mime"], headers={"Cache-Control": "private, no-store"})
+
+
+@app.post("/api/stories/{story_id}/publish")
+def publish_comic(story_id: UUID, body: ComicPublication, request: Request):
+    check_origin(request)
+    if not body.consent:
+        raise HTTPException(400, "Listening link requires storyteller consent")
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        owned_story(db, request, story_id.hex)
+        _, key = approved_comic(db, story_id.hex)
+        if not recording_groups(db, story_id.hex):
+            raise HTTPException(409, "No recording to share")
+        db.execute("""INSERT INTO comic_shares VALUES (?,?,?)
+            ON CONFLICT(story_id) DO UPDATE SET board_key=excluded.board_key,token=excluded.token
+            WHERE comic_shares.board_key != excluded.board_key""", (story_id.hex, key, secrets.token_urlsafe(32)))
+        return {"ok": True, "data": comic_state(db, story_id.hex)}
+
+
+@app.delete("/api/stories/{story_id}/publish")
+def revoke_comic(story_id: UUID, request: Request):
+    check_origin(request)
+    with connection() as db:
+        owned_story(db, request, story_id.hex)
+        db.execute("DELETE FROM comic_shares WHERE story_id=?", (story_id.hex,))
+        try:
+            state = comic_state(db, story_id.hex)
+        except HTTPException:
+            state = None
+        return {"ok": True, "data": state}
+
+
+def shared_comic(db, token: str):
+    share = db.execute("SELECT * FROM comic_shares WHERE token=?", (token,)).fetchone()
+    if share:
+        try:
+            board, key = approved_comic(db, share["story_id"])
+            if key == share["board_key"]:
+                return share["story_id"], board
+        except HTTPException:
+            pass
+    raise HTTPException(404, "Listening link unavailable")
+
+
+@app.get("/api/listen/{token}")
+def listen_comic(token: str):
+    with connection() as db:
+        sid, board = shared_comic(db, token)
+        recordings = [{"id": item["id"], "duration_ms": item["duration_ms"]} for item in recording_groups(db, sid)]
+        return JSONResponse({"ok": True, "data": {"title": board["title"], "caption": board["panels"][0]["caption"],
+                                                  "recordings": recordings}},
+                            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@app.get("/api/listen/{token}/recordings/{recording_id}/audio")
+def listen_recording(token: str, recording_id: UUID):
+    with connection() as db:
+        sid, _ = shared_comic(db, token)
+        return recording_audio(db, sid, str(recording_id))
