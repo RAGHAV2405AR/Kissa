@@ -1,0 +1,27 @@
+name = "kissa"
+main = "cloudflare/worker.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[assets]
+directory = "./frontend/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "MEMORIES"
+class_name = "MemoryStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MemoryStore"]
+
+[vars]
+SARVAM_DAILY_LIMIT = "120"
+SARVAM_TOTAL_LIMIT = "600"
+IMAGE_DAILY_LIMIT = "30"
+IMAGE_TOTAL_LIMIT = "120"

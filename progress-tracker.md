@@ -222,3 +222,10 @@ Never cut: the teller's real voice, approved captions, the printed page,
 - [x] Validated permission checks, cache, partial failure recovery, unsupported language rejection, source invalidation, original WAV byte equality and model routing with regression tests. All eight backend tests and production frontend build pass.
 - [x] Verified live Hindi translation through Mayura and explicit-source Sarvam Translate. Browser confirmed Hindi text and exported PDF, unchanged audio link when switching languages, and same-tab return. Reused the existing generated synthetic art; no additional image request.
 - [ ] Live multilingual evaluation beyond Hindi and printed QR on another device after deployment.
+
+## Cloudflare public deployment
+
+- [x] Implemented Cloudflare Worker and SQLite-backed Durable Object backend preserving Kissa's API and frontend workflow. Local development data stays in its local database.
+- [x] Configured same-origin SPA routing, secure HTTPS owner cookies, private audio and image storage, revocable QR playback, translation caching, bounded public AI requests and storage.
+- [x] Wrangler local smoke test passed (consent, idempotent audio upload, transcript editing, ownership, question fallback, storyboard, approval, original WAV playback, revoke and delete). Existing eight Python regressions and production build passed. Wrangler dry run passed.
+- [ ] Authorize Workers deployment and verify production HTTPS link and live model calls. The Workers AI-only token cannot access script deployments; Wrangler OAuth authorization is required.

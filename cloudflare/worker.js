@@ -1,0 +1,458 @@
+import { DurableObject } from 'cloudflare:workers';
+import { Models, ProviderError, languages } from './models.js';
+
+const STORY_ID = /^[a-f0-9]{32}$/;
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const TOKEN = /^[a-f0-9]{64}$/;
+const COOKIE = 'kissa_collection';
+const MAX_AUDIO_MS = 300_000;
+const collectionKey = (owner, sid) => `collection:${owner}:${sid}`;
+const storyKey = sid => `story:${sid}`;
+const shareKey = token => `share:${token}`;
+const clipKey = (sid,id) => `media:${sid}:clip:${id}`;
+const voiceKey = (sid,id) => `media:${sid}:voice:${id}`;
+const artKey = sid => `media:${sid}:art`;
+const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+
+class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const fail = (status, message) => { throw new ApiError(status, message); };
+const ok = (data, status=200, extra={}) => Response.json({ ok: true, data }, { status, headers: { ...headers, ...extra } });
+const error = (status, message) => Response.json({ ok: false, error: message }, { status, headers });
+const randomId = () => crypto.randomUUID().replaceAll('-', '');
+const randomToken = () => randomId() + randomId();
+function ownerCookie(request) {
+  const cookie = (request.headers.get('Cookie') || '').split(';').map(c => c.trim()).find(c => c.startsWith(COOKIE+'='));
+  const value = cookie?.split('=')[1];
+  return TOKEN.test(value || '') ? value : null;
+}
+function setOwner(owner, request) {
+  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
+  return { 'Set-Cookie': `${COOKIE}=${owner}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}` };
+}
+async function readBounded(request, limit) {
+  if(Number(request.headers.get('Content-Length')||0)>limit) fail(413,'Request is too large.');
+  if(!request.body)return new ArrayBuffer(0);
+  const reader=request.body.getReader(), chunks=[];
+  let length=0;
+  try {
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      length+=value.byteLength;
+      if(length>limit){await reader.cancel();fail(413,'Request is too large.');}
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock();}
+  const result=new Uint8Array(length);let offset=0;
+  for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.byteLength;}
+  return result.buffer;
+}
+async function jsonBody(request) {
+  const raw = new TextDecoder().decode(await readBounded(request, 205_000));
+  try {
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) fail(400, 'Invalid request.');
+    return data;
+  } catch { fail(400, 'Invalid request.'); }
+}
+function textField(value, max) {
+  if (typeof value !== 'string' || value.length > max) fail(422, 'Invalid text field.');
+  return value;
+}
+const clipInfo = clip => ({ ...clip });
+
+function groups(story) {
+  const recordings = new Map();
+  for (const clip of [...story.clips].sort((a,b) => a.position-b.position)) {
+    const id = clip.recording_id || clip.id;
+    if (!recordings.has(id)) recordings.set(id, []);
+    recordings.get(id).push(clip);
+  }
+  return [...recordings].map(([id,parts]) => {
+    const raw = parts.map(p => p.transcript_raw || '').join('\n');
+    const partial = parts.map(p => p.transcript_edited ?? p.transcript_raw ?? '').join('\n');
+    const edited = story.edits[id] ?? (parts.some(p=>p.transcript_edited !== null) ? partial : null);
+    const pending = parts.filter(p=>p.transcript_raw === null).map(p=>p.id);
+    return {id,position:parts[0].position,duration_ms:parts.reduce((n,p)=>n+p.duration_ms,0),
+      transcript_raw:pending.length ? null : raw,transcript_edited:edited,partial_transcript:partial,
+      clip_ids:parts.map(p=>p.id),pending_clips:pending};
+  });
+}
+function transcriptContext(story) {
+  const recordings = groups(story);
+  if (!recordings.length || recordings.some(r => r.transcript_raw === null && r.transcript_edited === null))
+    fail(409, 'Save a transcript for every recorded clip first.');
+  const clips = recordings.map(r=>({id:r.id,position:r.position,text:r.transcript_edited ?? r.transcript_raw}));
+  if (!clips.some(c=>c.text.trim())) fail(409,'Record a memory first.');
+  return clips;
+}
+function currentBoard(story) {
+  return story.board?.revision === String(story.version) ? story.board : null;
+}
+function approved(story) {
+  const board = currentBoard(story);
+  if (!board?.approved) fail(409, 'Approve your current story first.');
+  return board;
+}
+function excerptsFor(clips) {
+  const result=[];
+  for(const clip of clips) {
+    for(const sentence of clip.text.matchAll(/[^.!?।！？\n]+[.!?।！？]*/g)) {
+      const words=[...sentence[0].matchAll(/\S+/g)];
+      for(let i=0;i<words.length;i+=24) {
+        const batch=words.slice(i,i+24);
+        const start=sentence.index+batch[0].index;
+        const end=Math.min(start+500,sentence.index+batch.at(-1).index+batch.at(-1)[0].length);
+        const caption=clip.text.slice(start,end).trimEnd();
+        if(caption.trim()) result.push({clip_id:clip.id,caption,source_start:start,source_end:start+caption.length});
+      }
+    }
+  }
+  const chosen=result.length>6 ? Array.from({length:6},(_,i)=>result[Math.round(i*(result.length-1)/5)]) : result;
+  return chosen.map((item,i)=>({...item,excerpt_id:i+1}));
+}
+function validateApproval(story, body) {
+  const saved=currentBoard(story);
+  if (!saved || body.revision!==String(story.version)) fail(409,'Transcript changed. Generate a new storyboard.');
+  if(story.followups.some(q=>q.status==='pending')) fail(409,'Answer or skip the current question first.');
+  const title=textField(body.title,100).trim();
+  if(!title||!Array.isArray(body.panels)||body.panels.length!==1) fail(422,'Provide one title and one comic panel.');
+  const panel=body.panels[0], caption=textField(panel.caption,500), scene=textField(panel.scene,800);
+  const source=transcriptContext(story).find(c=>c.id===panel.clip_id)?.text;
+  if(!source||!caption.trim()||!scene.trim()) fail(400,'Select an exact caption from the transcript.');
+  const start=panel.source_start??source.indexOf(caption);
+  const end=start+caption.length;
+  if(!Number.isInteger(start)||start<0||source.slice(start,end)!==caption||
+     (panel.source_end!=null&&panel.source_end!==end)||
+     (panel.source_start==null&&source.indexOf(caption,start+1)>=0)) fail(400,'Caption must be an unambiguous exact transcript excerpt.');
+  return {title,panels:[{clip_id:panel.clip_id,caption,scene,source_start:start,source_end:end}],generation_mode:saved.generation_mode,revision:String(story.version),approved:true};
+}
+function wavParts(buffer) {
+  if(!(buffer instanceof ArrayBuffer)||buffer.byteLength<44||buffer.byteLength>960044) fail(400,'Invalid 16 kHz mono WAV clip.');
+  const v=new DataView(buffer);
+  const label=(offset)=>String.fromCharCode(...new Uint8Array(buffer,offset,4));
+  if(label(0)!=='RIFF'||label(8)!=='WAVE'||label(12)!=='fmt '||label(36)!=='data'||
+     v.getUint16(20,true)!==1||v.getUint16(22,true)!==1||v.getUint32(24,true)!==16000||v.getUint16(34,true)!==16||
+     v.getUint32(40,true)!==buffer.byteLength-44||(buffer.byteLength-44)%2||buffer.byteLength===44)
+    fail(400,'Invalid 16 kHz mono WAV clip.');
+  return {duration:Math.round((buffer.byteLength-44)/32),data:new Uint8Array(buffer,44)};
+}
+function combineWav(buffers) {
+  const chunks=buffers.map(wavParts).map(p=>p.data);
+  const count=chunks.reduce((n,c)=>n+c.length,0), out=new Uint8Array(44+count);
+  out.set(new Uint8Array(buffers[0],0,44));
+  const v=new DataView(out.buffer);
+  v.setUint32(4,36+count,true);v.setUint32(40,count,true);
+  let offset=44;
+  for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.length;}
+  return out.buffer;
+}
+const media = (buffer,mime) => {
+  if(!buffer) fail(404,'Media not found.');
+  return new Response(buffer,{headers:{...headers,'Content-Type':mime,'Content-Length':String(buffer.byteLength)}});
+};
+
+export class MemoryStore extends DurableObject {
+  constructor(ctx,env) {
+    super(ctx,env);
+    this.store=ctx.storage; this.env=env; this.locks=new Map();
+    this.models=new Models(env,kind=>this.reserve(kind));
+  }
+  async serial(key, operation) {
+    const previous=this.locks.get(key)||Promise.resolve();
+    let release;
+    const tail=new Promise(resolve=>{release=resolve;});
+    this.locks.set(key,tail);
+    await previous;
+    try{return await operation();}
+    finally{release();if(this.locks.get(key)===tail)this.locks.delete(key);}
+  }
+  async reserve(kind) {
+    const dailyLimit=Number(this.env[kind==='sarvam'?'SARVAM_DAILY_LIMIT':'IMAGE_DAILY_LIMIT']);
+    const totalLimit=Number(this.env[kind==='sarvam'?'SARVAM_TOTAL_LIMIT':'IMAGE_TOTAL_LIMIT']);
+    if(!Number.isInteger(dailyLimit)||!Number.isInteger(totalLimit)||dailyLimit<=0||totalLimit<=0)
+      fail(503,'Provider budget is unavailable.');
+    const day=new Date().toISOString().slice(0,10);
+    await this.store.transaction(async tx=>{
+      const dailyKey=`quota:${kind}:daily`, totalKey=`quota:${kind}:total`;
+      const daily=await tx.get(dailyKey), count=daily?.day===day?daily.count:0;
+      const total=await tx.get(totalKey)||0;
+      if(count>=dailyLimit||total>=totalLimit) fail(429,'The shared AI generation limit has been reached. Please try again later.');
+      await tx.put({[dailyKey]:{day,count:count+1},[totalKey]:total+1});
+    });
+  }
+  async fetch(request) {
+    try{
+      const url=new URL(request.url), method=request.method, parts=url.pathname.split('/').filter(Boolean);
+      if(method!=='GET'&&method!=='HEAD'){
+        const origin=request.headers.get('Origin');
+        if(origin&&origin!==url.origin) fail(403,'Invalid origin.');
+      }
+      if(parts[0]!=='api') fail(404,'Not found.');
+      if(parts[1]==='health'&&method==='GET') return ok({status:'ready'});
+      if(parts[1]==='listen'&&method==='GET') return await this.listen(parts.slice(2));
+      if(parts[1]!=='stories') fail(404,'Not found.');
+      const owner=ownerCookie(request);
+      if(parts.length===2){
+        const session=owner||randomToken();
+        if(method==='GET') return await this.list(session,request);
+        if(method==='POST') return await this.serial('collection:'+session,()=>this.create(session,request));
+      }
+      const sid=parts[2];
+      if(!owner||!STORY_ID.test(sid||'')) fail(404,'Story not found.');
+      return await this.serial(sid,async()=>{
+        const story=await this.store.get(storyKey(sid));
+        if(!story||story.owner!==owner) fail(404,'Story not found.');
+        return this.route(story,parts.slice(3),request);
+      });
+    }catch(exc){
+      if(exc instanceof ApiError||exc instanceof ProviderError) return error(exc.status,exc.message);
+      console.error('Kissa request error:',exc?.name||'unknown');
+      return error(500,'Something went wrong. Please retry.');
+    }
+  }
+  async list(owner,request) {
+    const records=await this.store.list({prefix:`collection:${owner}:`});
+    const items=[];
+    for(const sid of records.values()){
+      const s=await this.store.get(storyKey(sid));
+      if(s){const b=currentBoard(s);items.push({id:s.id,template_id:s.template_id,language:s.language,created_at:s.created_at,title:b?.title??null,comic_ready:!!b?.approved,art_ready:!!b?.approved&&!!s.art});}
+    }
+    return ok(items.sort((a,b)=>b.created_at.localeCompare(a.created_at)),200,setOwner(owner,request));
+  }
+  async create(owner,request) {
+    const body=await jsonBody(request);
+    if(body.consent!==true) fail(400,'Consent is required.');
+    if(!['en','hi'].includes(body.language)||![null,undefined,'trip','college','laughter'].includes(body.template_id)) fail(422,'Invalid story details.');
+    const sid=randomId(), now=new Date().toISOString();
+    const story={id:sid,owner,template_id:body.template_id??null,language:body.language,created_at:now,clips:[],edits:{},followups:[],version:0,board:null,art:null,attempts:0,translations:{},token:null};
+    await this.store.transaction(async tx=>{
+      const count=await tx.get('story-count')||0;
+      if(count>=200) fail(429,'Kissa’s shared story capacity has been reached.');
+      const active=await tx.list({prefix:`collection:${owner}:`});
+      if(active.size>=10) fail(429,'Delete an old memory before starting another.');
+      await tx.put({[storyKey(sid)]:story,[collectionKey(owner,sid)]:sid,'story-count':count+1});
+    });
+    return ok({id:sid,created_at:now},201,setOwner(owner,request));
+  }
+  async save(story,extra={}) {
+    await this.store.put({[storyKey(story.id)]:story,...extra});
+  }
+  async invalidate(story) {
+    if(story.token)await this.store.delete(shareKey(story.token));
+    if(story.art)await this.store.delete(artKey(story.id));
+    story.token=null;story.art=null;story.translations={};story.board=null;story.version++;
+  }
+  async remove(story) {
+    const keys=[storyKey(story.id),collectionKey(story.owner,story.id)];
+    if(story.token)keys.push(shareKey(story.token));
+    const mediaKeys=await this.store.list({prefix:`media:${story.id}:`});
+    keys.push(...mediaKeys.keys());
+    await this.store.transaction(async tx=>{
+      await tx.delete(keys);
+      await tx.put('story-count',Math.max(0,(await tx.get('story-count')||1)-1));
+    });
+    return ok(null);
+  }
+  comicState(story,request) {
+    const b=approved(story), url=new URL(request.url).origin;
+    return {...b,art_ready:!!story.art,art_version:story.attempts,provider_ready:!!this.env.AI,
+      attempts_remaining:Math.max(0,3-story.attempts),token:story.token,
+      listen_url:story.token?url+'/listen/'+story.token:null,translation_ready:!!this.env.SARVAM_API_KEY,
+      translation_languages:languages,translations:this.translations(story)};
+  }
+  translations(story) {
+    return Object.entries(story.translations).filter(([,v])=>v.title!=null&&v.caption!=null)
+      .map(([language,v])=>({language,label:languages[language],title:v.title,caption:v.caption}));
+  }
+  async audio(story,id) {
+    const recording=groups(story).find(r=>r.id===id);
+    if(!recording)fail(404,'Recording not found.');
+    const clips=await Promise.all(recording.clip_ids.map(clip=>this.store.get(clipKey(story.id,clip))));
+    if(clips.some(c=>!c))fail(404,'Recording audio not found.');
+    return media(combineWav(clips),'audio/wav');
+  }
+  async listen(parts) {
+    const [token,section,id,action]=parts;
+    if(!TOKEN.test(token||''))fail(404,'Listening link unavailable.');
+    const sid=await this.store.get(shareKey(token));
+    if(!sid)fail(404,'Listening link unavailable.');
+    return this.serial(sid,async()=>{
+      const story=await this.store.get(storyKey(sid));
+      if(!story||story.token!==token||!currentBoard(story)?.approved)fail(404,'Listening link unavailable.');
+      if(section==='recordings'&&action==='audio')return this.audio(story,id);
+      if(parts.length!==1)fail(404,'Not found.');
+      const board=approved(story);
+      return ok({title:board.title,caption:board.panels[0].caption,
+        recordings:groups(story).map(r=>({id:r.id,duration_ms:r.duration_ms})),translations:this.translations(story)});
+    });
+  }
+  async route(story,parts,request) {
+    const [section,id,action]=parts,method=request.method;
+    if(!section){
+      if(method==='GET')return ok({id:story.id,template_id:story.template_id,clips:story.clips.map(clipInfo),recordings:groups(story)});
+      if(method==='DELETE')return this.remove(story);
+    }
+    if(section==='clips'&&UUID.test(id||''))return this.clips(story,id,action,request);
+    if(section==='recordings'&&UUID.test(id||'')){
+      if(method==='GET'&&action==='audio')return this.audio(story,id);
+      if(method==='PATCH'&&!action){
+        const recording=groups(story).find(r=>r.id===id);
+        if(!recording)fail(404,'Recording not found.');
+        const value=textField((await jsonBody(request)).transcript,20000);
+        if(value!==(recording.transcript_edited??recording.transcript_raw))await this.invalidate(story);
+        story.edits[id]=value; await this.save(story);
+        return ok(groups(story).find(r=>r.id===id));
+      }
+    }
+    if(section==='followups'){
+      if(method==='GET'&&!id)return ok(story.followups);
+      if(id)return this.followups(story,id,action,request);
+    }
+    if(section==='followup'&&method==='POST'){
+      const previous=story.followups;
+      if(previous.at(-1)?.status==='pending')return ok(previous.at(-1));
+      if(previous.length>=3)fail(409,'Three follow-ups already completed.');
+      const clips=transcriptContext(story);
+      const result=await this.models.followup(clips,previous.map(q=>q.question));
+      await this.invalidate(story);
+      const question={id:randomId(),position:previous.length,...result,start_position:Math.max(...story.clips.map(c=>c.position))+1,status:'pending',has_audio:false};
+      story.followups.push(question); await this.save(story); return ok(question);
+    }
+    if(section==='storyboard'){
+      if(method==='GET')return ok(currentBoard(story));
+      if(method==='POST'){
+        const clips=transcriptContext(story), saved=currentBoard(story);
+        if(saved)return ok(saved);
+        if(story.followups.some(q=>q.status==='pending'))fail(409,'Answer or skip the current question first.');
+        const excerpts=excerptsFor(clips);
+        if(!excerpts.length)fail(409,'Record or save more story text first.');
+        story.board={...await this.models.storyboard(clips,excerpts),revision:String(story.version),approved:false};
+        await this.save(story);return ok(story.board);
+      }
+    }
+    if(section==='approve'&&method==='POST'){
+      const next=validateApproval(story,await jsonBody(request));
+      const prior=currentBoard(story);
+      if(prior.title!==next.title||JSON.stringify(prior.panels)!==JSON.stringify(next.panels))await this.invalidate(story);
+      story.board={...next,revision:String(story.version)};
+      await this.save(story);return ok(story.board);
+    }
+    if(section==='comic')return this.comic(story,id,request);
+    if(section==='publish'){
+      if(method==='POST'){
+        approved(story);
+        if((await jsonBody(request)).consent!==true)fail(400,'Listening link requires storyteller consent.');
+        if(!groups(story).length)fail(409,'No recording to share.');
+        if(!story.token){story.token=randomToken();await this.save(story,{[shareKey(story.token)]:story.id});}
+        return ok(this.comicState(story,request));
+      }
+      if(method==='DELETE'){
+        if(story.token)await this.store.delete(shareKey(story.token));
+        story.token=null;await this.save(story);
+        return ok(currentBoard(story)?.approved?this.comicState(story,request):null);
+      }
+    }
+    fail(404,'Not found.');
+  }
+  async clips(story,id,action,request) {
+    const method=request.method, clip=story.clips.find(c=>c.id===id);
+    if(method==='PUT'&&!action){
+      const params=new URL(request.url).searchParams;
+      const position=Number(params.get('position')), recording_id=params.get('recording_id')||null;
+      if(!params.has('position')||!Number.isInteger(position)||position<0||position>10000||(recording_id&&!UUID.test(recording_id)))fail(400,'Invalid clip metadata.');
+      // Reject oversized bodies before constructing an ArrayBuffer.
+      const length=Number(request.headers.get('Content-Length')||0);
+      if(length>960044)fail(413,'Clip exceeds 30 seconds.');
+      const audio=await readBounded(request,960044), {duration}=wavParts(audio);
+      if(clip){
+        const prior=await this.store.get(clipKey(story.id,id));
+        const a=new Uint8Array(audio), b=new Uint8Array(prior||new ArrayBuffer(0));
+        if(clip.position!==position||(recording_id&&clip.recording_id!==recording_id)||a.length!==b.length||a.some((byte,i)=>byte!==b[i]))fail(409,'Clip ID conflict.');
+        return ok(clip);
+      }
+      if(story.clips.some(c=>c.position===position))fail(409,'Clip position conflict.');
+      if(story.clips.length>=80||story.clips.reduce((n,c)=>n+c.duration_ms,0)+duration>MAX_AUDIO_MS)fail(413,'This memory has reached the five-minute recording limit.');
+      await this.invalidate(story);
+      const next={id,story_id:story.id,position,duration_ms:duration,recording_id,transcript_raw:null,transcript_edited:null,status:'pending'};
+      story.clips.push(next);await this.save(story,{[clipKey(story.id,id)]:audio});return ok(next);
+    }
+    if(!clip)fail(404,'Clip not found.');
+    if(method==='POST'&&action==='transcribe'){
+      if(clip.transcript_raw!==null)return ok(clip);
+      const buffer=await this.store.get(clipKey(story.id,id));
+      if(!buffer)fail(404,'Audio not found.');
+      clip.transcript_raw=await this.models.transcribe(buffer);clip.status='transcribed';
+      await this.save(story);return ok(clip);
+    }
+    if(method==='GET'&&action==='audio')return media(await this.store.get(clipKey(story.id,id)),'audio/wav');
+    if(method==='PATCH'&&!action){
+      const value=textField((await jsonBody(request)).transcript,16000);
+      if(value!==(clip.transcript_edited??clip.transcript_raw))await this.invalidate(story);
+      clip.transcript_edited=value;await this.save(story);return ok(clip);
+    }
+    fail(404,'Not found.');
+  }
+  async followups(story,id,action,request) {
+    const question=story.followups.find(q=>q.id===id);
+    if(!question)fail(404,'Question not found.');
+    if(action==='voice'&&request.method==='POST'){
+      if(!question.has_audio){
+        const buffer=await this.models.speak(question.question,question.language);
+        question.has_audio=true;await this.save(story,{[voiceKey(story.id,id)]:buffer});
+      }
+      return ok({has_audio:true});
+    }
+    if(action==='voice'&&request.method==='GET')return media(await this.store.get(voiceKey(story.id,id)),'audio/wav');
+    if(!action&&request.method==='PATCH'){
+      const action=(await jsonBody(request)).action;
+      if(!['answer','skip'].includes(action))fail(422,'Invalid follow-up action.');
+      if(question.status==='pending'){
+        if(action==='answer'&&!transcriptContext(story).some(c=>c.position>=question.start_position&&c.text.trim()))fail(409,'Record and transcribe your answer first.');
+        question.status=action==='answer'?'answered':'skipped';await this.save(story);
+      }
+      return ok(story.followups);
+    }
+    fail(404,'Not found.');
+  }
+  async comic(story,action,request) {
+    const board=approved(story),method=request.method;
+    if(!action&&method==='GET')return ok(this.comicState(story,request));
+    if(action==='art'&&method==='GET'){
+      if(!story.art)fail(404,'Illustration not found.');
+      return media(await this.store.get(artKey(story.id)),story.art.mime);
+    }
+    if(action==='generate'&&method==='POST'){
+      const input=await jsonBody(request);
+      if(input.redraw!==undefined&&typeof input.redraw!=='boolean')fail(422,'Invalid redraw value.');
+      if(story.art&&!input.redraw)return ok(this.comicState(story,request));
+      if(story.attempts>=3)fail(429,'Illustration attempt limit reached.');
+      story.attempts++;await this.save(story);
+      const result=await this.models.image(board.panels[0].scene);
+      story.art={mime:result.mime};await this.save(story,{[artKey(story.id)]:result.buffer});
+      return ok(this.comicState(story,request));
+    }
+    if(action==='translate'&&method==='POST'){
+      const {language}=await jsonBody(request);
+      if(!Object.hasOwn(languages,language))fail(400,'Please select a supported comic language.');
+      const translated=story.translations[language]||{};
+      story.translations[language]=translated;
+      for(const [field,text] of [['title',board.title],['caption',board.panels[0].caption]]){
+        if(translated[field]==null){translated[field]=await this.models.translate(text,language);await this.save(story);}
+      }
+      return ok(this.comicState(story,request));
+    }
+    fail(404,'Not found.');
+  }
+}
+
+export default {
+  async fetch(request,env) {
+    const path=new URL(request.url).pathname;
+    if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
+    const id=env.MEMORIES.idFromName('kissa-public-memories');
+    return env.MEMORIES.get(id).fetch(request);
+  },
+};
