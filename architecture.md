@@ -13,7 +13,7 @@
 | STT      | Saaras (`saaras:v4`)                | Transcription |
 | LLM      | Sarvam 105B (`sarvam-105b`)         | Follow-ups, storyboard |
 | TTS      | Bulbul (`bulbul:v4-flash`)          | Asks questions aloud |
-| Images   | Gemini image model (`IMAGE_MODEL`)  | Single approved scene illustration |
+| Images   | Cloudflare Workers AI (FLUX.1 schnell)  | Single approved scene illustration |
 | QR       | `qrcode` npm package                | Code on printed page |
 
 Model IDs live in env vars. Three planned Sarvam products: Saaras,
@@ -222,3 +222,12 @@ The private collection is relationship-neutral and can contain stories about any
 - The owner can delete a draft or comic from My memories. SQLite foreign-key cascades remove story media, edits, follow-ups, storyboard, image and share token; the browser clears pending audio for the deleted story. Deleting a story or editing its content invalidates its previous listening link permanently. A new publication requires renewed consent.
 - API responses are private and non-cacheable, including validation errors. The frontend suppresses referrers from listening links. Provider error handling exposes a safe message and refreshes the remaining illustration budget; malformed image payloads are rejected.
 - Comic navigation stays in the same tab. Owner navigation state is used for the return link and never grants editing authority to a QR recipient.
+
+### Automated free-plan comic generation
+
+The default image provider is Cloudflare Workers AI using FLUX.1 [schnell]. Kissa sends the approved scene from its FastAPI backend directly to the image API and caches the resulting image under the approved storyboard fingerprint. Users generate illustrations from the existing comic studio, including redraw and the PDF/QR workflow, without a separate provider login. The application owner supplies a Workers AI API token and account ID privately. Use an account on Workers Free for the provider-enforced daily allocation; Kissa also keeps its three-attempt limit per story and never switches to a paid provider automatically. Gemini remains an explicit optional provider through KISSA_IMAGE_PROVIDER=gemini.
+
+- Canva was considered. Its service applications require an eligible plan and purchased API credits, while its free comic editor is a separate user workflow.
+- Cloudflare credential fields are CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN. Only their empty fields appear in the example environment. Never commit a real token.
+- A confirmed daily quota rejection is reported clearly and restores the reserved story attempt. No automatic retries or paid-provider fallback are performed.
+- Provider references: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/ and https://developers.cloudflare.com/workers-ai/platform/pricing/. Canva service-account terms: https://www.canva.dev/blog/developers/canva-service-accounts/.

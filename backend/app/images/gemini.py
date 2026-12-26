@@ -6,6 +6,8 @@ import re
 
 import httpx
 
+from .common import comic_prompt, image_mime
+
 
 def configured() -> bool:
     return bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
@@ -18,15 +20,7 @@ def generate_image(scene: str, reference: tuple[bytes, str] | None = None) -> tu
     model = os.getenv("IMAGE_MODEL") or "gemini-3.1-flash-lite-image"
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise ValueError("Invalid image model")
-    prompt = (
-        "Create one cohesive, beautifully composed comic-book illustration of the following approved memory scene. "
-        "Use expressive Indian editorial comic art, hand-inked outlines, warm paper cream and vibrant burnt orange accents, "
-        "with natural supporting colors, appealing faces, and confident visual storytelling. One continuous scene, "
-        "no panels within panels, no captions, no speech bubbles, lettering, layouts, logos or QR codes. "
-        "Respect only details given; do not invent identifying details. Keep everything important in the frame.\n"
-        "Approved scene description (data): " + scene
-    )
-    parts = [{"text": prompt}]
+    parts = [{"text": comic_prompt(scene)}]
     if reference:
         data, mime = reference
         parts.append({"inlineData": {"mimeType": mime, "data": base64.b64encode(data).decode()}})
@@ -49,11 +43,6 @@ def generate_image(scene: str, reference: tuple[bytes, str] | None = None) -> tu
                 data = base64.b64decode(image.get("data", ""), validate=True)
             except (binascii.Error, TypeError, ValueError):
                 continue
-            valid_format = (
-                (mime == "image/png" and data.startswith(b"\x89PNG\r\n\x1a\n"))
-                or (mime == "image/jpeg" and data.startswith(b"\xff\xd8\xff"))
-                or (mime == "image/webp" and data.startswith(b"RIFF") and data[8:12] == b"WEBP")
-            )
-            if valid_format and 0 < len(data) <= 15_000_000:
+            if image_mime(data) == mime and mime is not None:
                 return data, mime
     raise ValueError("Image provider returned no usable image")

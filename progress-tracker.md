@@ -1,7 +1,7 @@
 # Progress Tracker
 
 ## Current Phase
-- Part 4 implementation and local review complete on feature/part-4-comic-keepsake. Live Gemini image generation, deployed QR scanning and extended real-phone recording remain pending.
+- Part 4 merged into main. Automated free-plan image provider integration is on feature/free-comic-image-generation. Live image generation, deployed QR scanning and extended real-phone recording remain pending.
 
 ## Current Goal
 - Complete the public release checks with live image generation and a real friend and family story.
@@ -205,3 +205,10 @@ Never cut: the teller's real voice, approved captions, the printed page,
 
 ## Session Notes
 - Specifications reviewed and revised. Part 1 application source is now in frontend/ and backend/. Local production build and browser consent-to-library flow passed. GitHub push completed at https://github.com/RAGHAV2405AR/Kissa. Public deployment requires hosting configuration.
+
+## Automated comic image provider
+
+- [x] Reviewed the Canva free comic editor and service API terms. Server-side no-sign-in access requires purchased API credits, so it does not meet the project's free requirement.
+- [x] Implemented Cloudflare Workers AI FLUX.1 schnell server-side adapter, approved-scene prompt, payload validation, retry and quota handling. Existing comic studio, artwork cache, QR and PDF export use the selected provider. Gemini is available through explicit configuration only.
+- [x] Verified provider and comic regression tests using mocked HTTP responses and no paid requests.
+- [ ] Configure a Workers Free account ID and scoped API token in backend/.env, then verify one live illustration through Kissa.

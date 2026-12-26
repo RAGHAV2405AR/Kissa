@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 import unittest
 import test_part3_flow
 from backend.app import main
+from backend.app.images import cloudflare, gemini, provider
 from backend.app.sarvam import chat
 
 
@@ -26,8 +27,8 @@ class PartFourFlow(unittest.TestCase):
                 title="The Sunset", scenes=[chat.SceneNote(excerpt_id=1, scene="Friends watching sunset")])):
             board = self.client.post(base + "/storyboard").json()["data"]
         self.approve(base, board)
-        with patch.object(main.gemini, "configured", return_value=True), patch.object(
-                main.gemini, "generate_image", return_value=(b"synthetic image", "image/png")) as generate:
+        with patch.object(main.image_provider, "configured", return_value=True), patch.object(
+                main.image_provider, "generate_image", return_value=(b"synthetic image", "image/png")) as generate:
             response = self.client.post(base + "/comic/generate", json={})
             self.assertEqual(response.status_code, 200, response.text)
             self.assertTrue(response.json()["data"]["art_ready"])
@@ -81,13 +82,18 @@ class PartFourFlow(unittest.TestCase):
             board = self.client.post(base + "/storyboard").json()["data"]
         self.assertEqual(board["panels"][0]["caption"], "We watched the sunset together.")
         self.approve(base, board)
-        with patch.object(main.gemini, "configured", return_value=False):
+        with patch.object(main.image_provider, "configured", return_value=False):
             self.assertEqual(self.client.post(base + "/comic/generate", json={}).status_code, 503)
             self.assertEqual(self.client.get(base + "/comic").json()["data"]["attempts_remaining"], 3)
-        with patch.object(main.gemini, "configured", return_value=True), patch.object(
-                main.gemini, "generate_image", side_effect=RuntimeError):
+        with patch.object(main.image_provider, "configured", return_value=True), patch.object(
+                main.image_provider, "generate_image", side_effect=RuntimeError):
             self.assertEqual(self.client.post(base + "/comic/generate", json={}).status_code, 502)
             self.assertFalse(self.client.get(base + "/comic").json()["data"]["art_ready"])
+            self.assertEqual(self.client.get(base + "/comic").json()["data"]["attempts_remaining"], 2)
+        with patch.object(main.image_provider, "configured", return_value=True), patch.object(
+                main.image_provider, "generate_image", side_effect=cloudflare.ImageQuotaExceeded):
+            response = self.client.post(base + "/comic/generate", json={})
+            self.assertEqual(response.status_code, 429)
             self.assertEqual(self.client.get(base + "/comic").json()["data"]["attempts_remaining"], 2)
         token = self.client.post(base + "/publish", json={"consent": True}).json()["data"]["token"]
         self.assertEqual(self.other.get("/api/listen/" + token).status_code, 200)
@@ -123,12 +129,41 @@ class ImageAdapterTest(unittest.TestCase):
             {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(image).decode()}},
         ]}}]}
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test", "IMAGE_MODEL": "test-image"}), patch.object(
-                main.gemini.httpx, "post", return_value=response) as call:
-            self.assertEqual(main.gemini.generate_image("Friends at sunset"), (image, "image/png"))
+                gemini.httpx, "post", return_value=response) as call:
+            self.assertEqual(gemini.generate_image("Friends at sunset"), (image, "image/png"))
             self.assertIn("/models/test-image:generateContent", call.call_args.args[0])
             self.assertEqual(call.call_args.kwargs["json"]["generationConfig"]["responseModalities"], ["IMAGE"])
             response.json.return_value = {"candidates": [{"content": {"parts": [
                 {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(b"invalid").decode()}},
             ]}}]}
             with self.assertRaises(ValueError):
-                main.gemini.generate_image("Friends at sunset")
+                gemini.generate_image("Friends at sunset")
+
+
+    def test_cloudflare_route_and_quota(self):
+        image = b"\xff\xd8\xff" + b"test image"
+        success = Mock(status_code=200)
+        success.json.return_value = {"success": True, "result": {"image": base64.b64encode(image).decode()}}
+        limited = Mock(status_code=429)
+        limited.json.return_value = {"success": False, "errors": [{"code": 3036}]}
+        settings = {"KISSA_IMAGE_PROVIDER": "cloudflare", "CLOUDFLARE_ACCOUNT_ID": "0" * 32,
+                    "CLOUDFLARE_API_TOKEN": "test"}
+        with patch.dict(os.environ, settings), patch.object(cloudflare.httpx, "post", return_value=success) as call:
+            self.assertTrue(provider.configured())
+            self.assertEqual(provider.generate_image("Friends at sunset"), (image, "image/jpeg"))
+            self.assertIn(cloudflare.MODEL, call.call_args.args[0])
+            self.assertIn("Friends at sunset", call.call_args.kwargs["json"]["prompt"])
+            self.assertEqual(call.call_args.kwargs["json"]["steps"], 4)
+            call.return_value = limited
+            with self.assertRaises(cloudflare.ImageQuotaExceeded):
+                provider.generate_image("Friends at sunset")
+            success.json.return_value = {"success": True, "result": {"image": "bad!"}}
+            call.return_value = success
+            with self.assertRaises(ValueError):
+                provider.generate_image("Friends at sunset")
+        with patch.dict(os.environ, {"KISSA_IMAGE_PROVIDER": "cloudflare",
+                                     "CLOUDFLARE_ACCOUNT_ID": "", "CLOUDFLARE_API_TOKEN": "",
+                                     "GEMINI_API_KEY": "test"}):
+            self.assertFalse(provider.configured())
+            with self.assertRaises(RuntimeError):
+                provider.generate_image("Friends at sunset")

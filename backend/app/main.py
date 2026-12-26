@@ -20,7 +20,8 @@ from pydantic import BaseModel, Field, StrictBool
 from dotenv import load_dotenv
 from .sarvam.stt import transcribe
 from .sarvam import chat, tts
-from .images import gemini
+from .images import provider as image_provider
+from .images.cloudflare import ImageQuotaExceeded
 from .story.storyboard import assemble_storyboard, exact_excerpts, fallback_storyboard, revision, validate_panels
 
 load_dotenv(Path(__file__).parent.parent / ".env")
@@ -629,7 +630,7 @@ def comic_state(db, story_id: str) -> dict:
     public_url = os.getenv("KISSA_PUBLIC_URL", "").rstrip("/")
     return {**board, "art_ready": bool(art and art["ready"] and art["board_key"] == key),
             "art_version": art["attempts"] if art else 0,
-            "provider_ready": gemini.configured(),
+            "provider_ready": image_provider.configured(),
             "attempts_remaining": max(0, int(os.getenv("KISSA_IMAGE_ATTEMPT_LIMIT", "3")) - (art["attempts"] if art else 0)),
             "token": token, "listen_url": public_url + "/listen/" + token if token and public_url else None}
 
@@ -652,7 +653,7 @@ def render_comic(story_id: UUID, body: ComicGeneration, request: Request):
         art = db.execute("SELECT * FROM comic_art WHERE story_id=?", (sid,)).fetchone()
         if art and art["board_key"] == key and art["image"] and not body.redraw:
             return {"ok": True, "data": comic_state(db, sid)}
-        if not gemini.configured():
+        if not image_provider.configured():
             raise HTTPException(503, "Image provider is not configured")
         if art and art["started"] and time.time() - art["started"] < 180:
             raise HTTPException(409, "An illustration is already being generated")
@@ -663,7 +664,7 @@ def render_comic(story_id: UUID, body: ComicGeneration, request: Request):
             ON CONFLICT(story_id) DO UPDATE SET attempts=excluded.attempts, started=excluded.started""",
             (sid, key, attempts, time.time()))
     try:
-        image, mime = gemini.generate_image(board["panels"][0]["scene"])
+        image, mime = image_provider.generate_image(board["panels"][0]["scene"])
         with connection() as db:
             db.execute("BEGIN IMMEDIATE")
             if approved_comic(db, sid)[1] != key:
@@ -673,7 +674,12 @@ def render_comic(story_id: UUID, body: ComicGeneration, request: Request):
             return {"ok": True, "data": comic_state(db, sid)}
     except Exception as exc:
         with connection() as db:
-            db.execute("UPDATE comic_art SET started=NULL WHERE story_id=? AND attempts=?", (sid, attempts))
+            if isinstance(exc, ImageQuotaExceeded):
+                db.execute("UPDATE comic_art SET started=NULL, attempts=attempts-1 WHERE story_id=? AND attempts=?", (sid, attempts))
+            else:
+                db.execute("UPDATE comic_art SET started=NULL WHERE story_id=? AND attempts=?", (sid, attempts))
+        if isinstance(exc, ImageQuotaExceeded):
+            raise HTTPException(429, "The daily free illustration limit has been reached. Try again tomorrow.")
         if isinstance(exc, HTTPException):
             raise
         logger.warning("Comic image generation failed: %s", type(exc).__name__)
