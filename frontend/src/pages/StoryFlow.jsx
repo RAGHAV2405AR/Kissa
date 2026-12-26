@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { request } from '../api';
 import CharacterDetails from './CharacterDetails';
@@ -48,6 +48,8 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   const [details,setDetails]=useState({characters:[],place:'',period:''});
   const [photos,setPhotos]=useState({});
   const [editingDetails,setEditingDetails]=useState(false);
+  const automaticallyAsked=useRef(null);
+  const [voiceError,setVoiceError]=useState('');
   const path = '/stories/' + storyId;
   const ready = clips.some(clip => (clip.transcript_edited ?? clip.transcript_raw ?? '').trim()) &&
     clips.every(clip => clip.transcript_raw !== null || clip.transcript_edited !== null);
@@ -77,7 +79,9 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   }
 
   async function voice(question) {
-    await request(path + '/followups/' + question.id + '/voice', { method: 'POST' });
+    setVoiceError('');
+    try{await request(path + '/followups/' + question.id + '/voice', { method: 'POST' });}
+    catch{setVoiceError(lang==='hi'?'आवाज़ उपलब्ध नहीं है। सवाल नीचे पढ़ें।':'Question audio is unavailable. You can read the question and answer or skip it.');return;}
     setQuestions(current => current.map(item => item.id === question.id ? { ...item, has_audio: true } : item));
   }
 
@@ -88,6 +92,12 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
       if (!question.has_audio) await voice(question);
     });
   }
+
+  useEffect(()=>{
+    if(loading||disabled||busy||!ready||questions.length||board?.approved||automaticallyAsked.current===storyId)return;
+    automaticallyAsked.current=storyId;
+    ask();
+  },[loading,disabled,busy,ready,questions.length,storyId,board?.approved]);
 
   function resolve(action) {
     return run(async () => {
@@ -126,6 +136,8 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
     <h2>{text.followups}</h2>
     <div className="panel followup-panel">
       {!ready && <p>{text.ready}</p>}
+      {voiceError&&<p role="status" className="notice">{voiceError}</p>}
+      {error&&!board&&<p role="alert" className="notice">{error}</p>}
       {questions.map(item => <article className="followup-question" key={item.id}>
         <strong>{text.question} {item.position + 1}</strong>
         <p>{item.question}</p>

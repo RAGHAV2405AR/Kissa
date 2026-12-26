@@ -94,4 +94,4 @@ The public website is deployed on Cloudflare Workers, with persistent cloud stor
 4. Generate the comic illustration and optionally translate its title and caption.
 5. Create a listening QR with consent and download or print the comic.
 
-Open **My memories** in the same browser to revisit or delete stories. The public hackathon deployment has shared AI usage limits and a five-minute recording limit per memory.
+Open **My memories** in the same browser to revisit or delete stories. The public hackathon deployment has shared AI usage limits and a five-minute total recording limit per memory (including follow-up answers). The public deployment also enforces a daily memory-creation limit per network.
