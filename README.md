@@ -13,7 +13,7 @@ Some of our best memories live in conversations: college days, road trips, spont
 ## What Kissa does
 
 - Help users recall memories through illustrated story prompts.
-- Capture conversations in Hindi and Hinglish.
+- Capture conversations in English, Hindi and Hinglish.
 - Ask personalized follow-up questions to uncover meaningful details.
 - Transform approved memories into illustrated comics with translated reading options.
 - Create printable keepsakes with QR codes that play the original storyteller's voice.
@@ -29,7 +29,7 @@ conversational assistance and storyboards, Bulbul for spoken prompts, and Mayura
 
 **Status:** Implemented and verified against the live API.
 
-- Transcribe spoken memories and follow-up answers in Hindi and Hinglish.
+- Transcribe spoken memories and follow-up answers in English, Hindi and Hinglish.
 - Process short audio clips while preserving their order and association with the original recording.
 - Present a reviewable, editable transcript that becomes the source for the comic's approved captions.
 
@@ -44,7 +44,7 @@ conversational assistance and storyboards, Bulbul for spoken prompts, and Mayura
 - Work with exact narration excerpts selected and verified by Kissa from the saved transcript.
 - Bring the reviewed story into a dedicated comic-book creation screen.
 
-Kissa validates caption references against the approved transcript and require the storyteller's approval before rendering the comic.
+Kissa validates caption references against the approved transcript and requires the storyteller's approval before rendering the comic.
 
 ### 3. Bulbul V4 Flash — Text-to-speech
 
@@ -74,7 +74,11 @@ Together, these integrations support the flow from spoken memory to editable tra
 
 Built by **Raghav Bhardwaj** for the **Call Family More** track of the Sarvam AI Year-End Hackathon 2026. The project serves friends and family equally.
 
-The public website is deployed on Cloudflare Workers, with persistent cloud storage.
+The public website is deployed on Cloudflare Workers, with persistent cloud storage. An illustrated, printable keepsake gives friends and family a reason to revisit a conversation and make another call.
+
+## Try a sample memory
+
+[The Steel Pot Sunday](https://kissa.raghav-sunday-dev.workers.dev/listen/3ade75025e4948d7ac3d214fc3d931e9cba575c39c7a4238af6489fe10fe0cd5) is a fictional, consented demo using synthetic recordings processed through the live Kissa pipeline. [Read it in Hindi](https://kissa.raghav-sunday-dev.workers.dev/listen/3ade75025e4948d7ac3d214fc3d931e9cba575c39c7a4238af6489fe10fe0cd5?language=hi-IN). Both versions play the same original demo recordings.
 
 ## How to use Kissa
 

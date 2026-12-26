@@ -232,3 +232,14 @@ Never cut: the teller's real voice, approved captions, the printed page,
 - [x] Production browser check verified homepage, consent, recording screen, memory library and draft deletion. Live synthetic speech end-to-end smoke test verified Saaras transcription, actual Sarvam 105B follow-up and storyboard, Bulbul WAV, FLUX illustration, Hindi translation, share URL, original audio equality, revocation and cleanup.
 - [x] Resolved a deployed Sarvam 105B REST path/schema mismatch and reran both explicit generation-mode checks and the full live smoke test.
 - [ ] Extended real-phone and printed QR scanning checks remain pending.
+
+## Final release review
+
+- [x] Tested the deployed family-story workflow with synthetic audio through live Saaras V4, Sarvam 105B, Bulbul, FLUX.1 schnell and Hindi translation.
+- [x] Produced a single illustrated comic named The Steel Pot Sunday, approved its source caption and exported the English and Hindi A4 PDFs.
+- [x] Programmatically decoded both exported QR codes and verified the public listening page with both source recordings, byte-identical original audio and Hindi text.
+- [x] Checked desktop and 360px mobile layouts, including the public listening page and loaded audio controls.
+- [x] Verified owner isolation, share revocation and story deletion using synthetic smoke-test data.
+- [x] Re-ran all eight backend regression tests and the frontend production build.
+- [ ] Physical phone microphone and printed QR scan, plus an actual consented family conversation, remain unverified.
+- [ ] Final hackathon submission form and public demo video link are pending. The public fictional sample is linked from README.
