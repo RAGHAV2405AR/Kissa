@@ -110,3 +110,8 @@ Errors say what to do next.
 ## Icons
 
 Lucide React, `h-5 w-5` in buttons, always with a text label.
+
+### Multilingual comic reading
+
+- The comic studio includes a compact reading-language selector above the paper. Cached languages display immediately; selecting an uncached language exposes the Translate comic action. PDF and Print are available for the original or completed translation.
+- The title and caption render in the selected language and are labeled as AI translations. Original voice and illustration remain available. The listening screen offers the original text plus available cached translations, and the return link preserves the chosen language.

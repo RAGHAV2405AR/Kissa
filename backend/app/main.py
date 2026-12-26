@@ -19,7 +19,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, StrictBool
 from dotenv import load_dotenv
 from .sarvam.stt import transcribe
-from .sarvam import chat, tts
+from .sarvam import chat, tts, translation
 from .images import provider as image_provider
 from .images.cloudflare import ImageQuotaExceeded
 from .story.storyboard import assemble_storyboard, exact_excerpts, fallback_storyboard, revision, validate_panels
@@ -82,6 +82,11 @@ def connection() -> Iterator[sqlite3.Connection]:
         db.execute("""CREATE TABLE IF NOT EXISTS comic_shares (
             story_id TEXT PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
             board_key TEXT NOT NULL, token TEXT NOT NULL UNIQUE)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS comic_translations (
+            story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+            board_key TEXT NOT NULL, language TEXT NOT NULL,
+            title TEXT, caption TEXT, started REAL,
+            PRIMARY KEY(story_id, board_key, language))""")
         yield db
 
 
@@ -115,6 +120,7 @@ def check_origin(request: Request) -> None:
 
 def invalidate_publication(db: sqlite3.Connection, story_id: str) -> None:
     db.execute("DELETE FROM comic_shares WHERE story_id = ?", (story_id,))
+    db.execute("DELETE FROM comic_translations WHERE story_id = ?", (story_id,))
     db.execute("UPDATE storyboards SET approved = 0 WHERE story_id = ?", (story_id,))
 
 
@@ -622,6 +628,17 @@ def approved_comic(db, story_id: str) -> tuple[dict, str]:
     return board, key
 
 
+def comic_translations(db: sqlite3.Connection, story_id: str, key: str) -> list[dict]:
+    rows = db.execute("""SELECT language, title, caption FROM comic_translations
+        WHERE story_id=? AND board_key=? AND title IS NOT NULL AND caption IS NOT NULL
+        ORDER BY language""", (story_id, key))
+    return [{**dict(row), "label": translation.LANGUAGES[row["language"]]} for row in rows]
+
+
+class ComicTranslationInput(BaseModel):
+    language: str = Field(max_length=6)
+
+
 def comic_state(db, story_id: str) -> dict:
     board, key = approved_comic(db, story_id)
     art = db.execute("SELECT board_key, image IS NOT NULL AS ready, attempts, started FROM comic_art WHERE story_id=?", (story_id,)).fetchone()
@@ -631,6 +648,9 @@ def comic_state(db, story_id: str) -> dict:
     return {**board, "art_ready": bool(art and art["ready"] and art["board_key"] == key),
             "art_version": art["attempts"] if art else 0,
             "provider_ready": image_provider.configured(),
+            "translation_ready": translation.configured(),
+            "translation_languages": translation.LANGUAGES,
+            "translations": comic_translations(db, story_id, key),
             "attempts_remaining": max(0, int(os.getenv("KISSA_IMAGE_ATTEMPT_LIMIT", "3")) - (art["attempts"] if art else 0)),
             "token": token, "listen_url": public_url + "/listen/" + token if token and public_url else None}
 
@@ -640,6 +660,57 @@ def get_comic(story_id: UUID, request: Request):
     with connection() as db:
         owned_story(db, request, story_id.hex)
         return {"ok": True, "data": comic_state(db, story_id.hex)}
+
+
+@app.post("/api/stories/{story_id}/comic/translate")
+def translate_comic(story_id: UUID, body: ComicTranslationInput, request: Request):
+    check_origin(request)
+    sid, language = story_id.hex, body.language
+    if language not in translation.LANGUAGES:
+        raise HTTPException(400, "Please select a supported comic language")
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        owned_story(db, request, sid)
+        board, key = approved_comic(db, sid)
+        row = db.execute("""SELECT title, caption, started FROM comic_translations
+            WHERE story_id=? AND board_key=? AND language=?""", (sid, key, language)).fetchone()
+        if row and row["title"] is not None and row["caption"] is not None:
+            return {"ok": True, "data": comic_state(db, sid)}
+        if not translation.configured():
+            raise HTTPException(503, "Translation is unavailable. Your original comic is ready.")
+        if row and row["started"] and time.time() - row["started"] < 120:
+            raise HTTPException(409, "This translation is already being prepared")
+        lease = time.time()
+        db.execute("""INSERT INTO comic_translations(story_id,board_key,language,started)
+                      VALUES (?,?,?,?) ON CONFLICT(story_id,board_key,language)
+                      DO UPDATE SET started=excluded.started""", (sid, key, language, lease))
+        fields = {"title": board["title"], "caption": board["panels"][0]["caption"]}
+        pending = [(field, text) for field, text in fields.items() if not row or row[field] is None]
+
+    try:
+        for field, text in pending:
+            output = translation.translate_text(text, language)
+            with connection() as db:
+                db.execute("BEGIN IMMEDIATE")
+                if approved_comic(db, sid)[1] != key:
+                    raise HTTPException(409, "Story changed during translation. Please try again.")
+                updated = db.execute(f"""UPDATE comic_translations SET {field}=?
+                    WHERE story_id=? AND board_key=? AND language=? AND started=?""",
+                    (output, sid, key, language, lease))
+                if not updated.rowcount:
+                    raise HTTPException(409, "Translation changed. Please try again.")
+        with connection() as db:
+            db.execute("""UPDATE comic_translations SET started=NULL
+                WHERE story_id=? AND board_key=? AND language=? AND started=?""", (sid, key, language, lease))
+            return {"ok": True, "data": comic_state(db, sid)}
+    except Exception as exc:
+        with connection() as db:
+            db.execute("""UPDATE comic_translations SET started=NULL
+                WHERE story_id=? AND board_key=? AND language=? AND started=?""", (sid, key, language, lease))
+        if isinstance(exc, HTTPException):
+            raise
+        logger.warning("Comic translation failed: %s", type(exc).__name__)
+        raise HTTPException(502, "Translation could not be completed. Your original comic is available; please retry.")
 
 
 @app.post("/api/stories/{story_id}/comic/generate")
@@ -743,9 +814,11 @@ def shared_comic(db, token: str):
 def listen_comic(token: str):
     with connection() as db:
         sid, board = shared_comic(db, token)
+        _, key = approved_comic(db, sid)
         recordings = [{"id": item["id"], "duration_ms": item["duration_ms"]} for item in recording_groups(db, sid)]
         return JSONResponse({"ok": True, "data": {"title": board["title"], "caption": board["panels"][0]["caption"],
-                                                  "recordings": recordings}},
+                                                  "recordings": recordings,
+                                                  "translations": comic_translations(db, sid, key)}},
                             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
 

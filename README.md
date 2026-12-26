@@ -13,13 +13,13 @@ Some of our best memories live in conversations: college days, road trips, spont
 - Help users recall memories through illustrated story prompts.
 - Capture conversations in Hindi and Hinglish.
 - Ask personalized follow-up questions to uncover meaningful details.
-- Transform approved memories into illustrated comics.
+- Transform approved memories into illustrated comics with translated reading options.
 - Create printable keepsakes with QR codes that play the original storyteller's voice.
 
 ## Powered by Sarvam AI
 
 Kissa integrates Saaras V4 in its recording workflow, Sarvam 105B for
-conversational assistance and storyboards, and Bulbul for spoken prompts.
+conversational assistance and storyboards, Bulbul for spoken prompts, and Mayura / Sarvam Translate for multilingual comics.
 
 ### 1. Saaras V4 — Speech-to-text
 
@@ -54,7 +54,17 @@ Kissa will validate caption references against the approved transcript and requi
 - Support a conversational, voice-first experience that makes it easier to continue sharing a memory.
 - Guide users through spoken interaction during the storytelling session.
 
-The finished keepsake's QR code will play the original recorded voice of the storyteller.
+### 4. Mayura / Sarvam Translate — Multilingual comic reading
+
+**Models:** `mayura:v1` and `sarvam-translate:v1`
+
+**Status:** Implemented and verified with live Hindi translation of a synthetic comic.
+
+- Translate the approved title and caption into a preferred reading language.
+- Offer English and 22 scheduled Indian target languages through the model pair.
+- Preserve the approved text and original voice, including on the listening page and translated PDF.
+
+The finished keepsake's QR code plays the original recorded voice of the storyteller.
 
 Together, these integrations will support the flow from spoken memory to editable transcript, personalized follow-up conversation, approved storyboard and illustrated keepsake.
 

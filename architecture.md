@@ -233,3 +233,12 @@ The default image provider is Cloudflare Workers AI using FLUX.1 [schnell]. Kiss
 - Provider references: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/ and https://developers.cloudflare.com/workers-ai/platform/pricing/. Canva service-account terms: https://www.canva.dev/blog/developers/canva-service-accounts/.
 
 - Live verification succeeded with one Workers AI request through Kissa's authenticated comic endpoint using a synthetic story. The 1024 × 1024 image was validated, stored in an isolated preview database and displayed in the comic studio. Artwork uses its original aspect ratio, and the original caption and QR remain app-rendered. No real credentials or generated test media are committed.
+
+### Multilingual comic reading
+
+- Mayura (`mayura:v1`) handles automatic language detection for common-language and mixed-language captions. Sarvam Translate (`sarvam-translate:v1`) supports 23 target languages using explicit source codes; clear English uses an explicit source and less obvious text for extended targets uses Sarvam language identification.
+- The comic studio translates the approved title and caption only, through the owner-authorized POST /api/stories/{id}/comic/translate endpoint. Each language is persisted against the approved board fingerprint. A reserved request prevents duplicate concurrent translations; successfully translated fields survive a later field failure so the retry only requests missing text.
+- Translated text is clearly marked as AI translation. The approved source caption, illustration and audio never change. Translations are removed when the story is edited or deleted.
+- The QR listening page exposes only completed, cached translations of the explicitly published comic. Public listeners can select an existing language without invoking paid APIs. The same share token and original recording are used for every language; the optional language query defaults the reading selection.
+- PDF and print use the selected reading language. The title and caption use language metadata and automatic text direction. The original-language view is always available.
+- Live Mayura Hindi translation and explicit-source Sarvam Translate title test succeeded. The isolated browser sample used the cached generated illustration and verified switching languages, Hindi PDF download, identical audio URL and return navigation.

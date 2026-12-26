@@ -214,3 +214,11 @@ Never cut: the teller's real voice, approved captions, the printed page,
 - [x] Configured the Workers AI account ID and scoped API token privately in ignored backend/.env. One live request through Kissa's approved-comic endpoint returned a valid 1024 × 1024 JPEG (745072 bytes) for a synthetic friend memory. The browser loaded the full illustration and QR successfully; no personal memory was sent. Adjusted the artwork frame to preserve the generated image's native aspect ratio.
 
 - [x] Exported the live-generated illustrated keepsake as a one-page PDF from the browser, with the caption and listening QR. No additional image request was needed.
+
+## Multilingual comic reading
+
+- [x] Added owner-authorized title and caption translation using Mayura and Sarvam Translate for English and 22 Indian target languages. The original approved text, artwork and audio are preserved.
+- [x] Added language selector, cached translation reuse, selected-language PDF export, language-aware QR listening page, and same-tab return navigation preserving language.
+- [x] Validated permission checks, cache, partial failure recovery, unsupported language rejection, source invalidation, original WAV byte equality and model routing with regression tests. All eight backend tests and production frontend build pass.
+- [x] Verified live Hindi translation through Mayura and explicit-source Sarvam Translate. Browser confirmed Hindi text and exported PDF, unchanged audio link when switching languages, and same-tab return. Reused the existing generated synthetic art; no additional image request.
+- [ ] Live multilingual evaluation beyond Hindi and printed QR on another device after deployment.

@@ -256,3 +256,16 @@ body:has(.recording-page) {
 .library-book-cover.has-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
 .library-book-cover.has-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(22,17,12,.9), transparent 85%); z-index: -1; }
 .library-book-cover.has-art h2, .library-book-cover.has-art .library-book-brand { color: white; text-shadow: 0 1px 4px #211b17; }
+
+.comic-language { max-width: 690px; margin: 0 auto 20px; padding: 14px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+.comic-language-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
+.comic-language-controls label { font-weight: 700; }
+.comic-language-controls select { flex: 1; min-width: 0; max-width: 100%; font: inherit; color: var(--text); padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.comic-language-controls .primary { font-size: 16px; padding: 10px 15px; }
+.comic-language p { font-size: 15px; color: var(--muted); margin: 8px 0 0; }
+.comic-translation-note { font-size: 15px; color: var(--muted); margin: -5px 0 14px; }
+.keepsake-paper h2[lang]:not([lang=en-IN]), .listening-page h1[lang]:not([lang=en-IN]) { font-family: var(--body); line-height: 1.25; }
+@media(max-width:480px) {
+  .comic-language-controls { flex-direction: column; align-items: stretch; }
+  .comic-language-controls .primary { align-self: flex-start; }
+}
