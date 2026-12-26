@@ -232,7 +232,7 @@ body:has(.recording-page) {
 .keepsake-error { color: #9c2611; font-weight: 700; }
 .keepsake-paper { width: min(100%, 710px); margin: 0 auto; background: #fffaf5; box-sizing: border-box; }
 .keepsake-paper h2 { color: #211b17; text-align: center; }
-.keepsake-art { display: block; width: 100%; aspect-ratio: 4/3; object-fit: contain; border: 2px solid #211b17; background: #f8eee8; }
+.keepsake-art { display: block; width: 100%; height: auto; border: 2px solid #211b17; background: #f8eee8; }
 .keepsake-text-art { min-height: 230px; aspect-ratio: 4/3; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; background: #ff5400; color: #211b17; border: 2px solid #211b17; text-align: center; font: 900 clamp(30px, 5vw, 60px)/.95 var(--display); }
 .keepsake-text-art span { font-size: 40px; color: #fffaf5; margin: 12px; }
 .keepsake-paper blockquote { white-space: pre-wrap; }

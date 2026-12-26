@@ -231,3 +231,5 @@ The default image provider is Cloudflare Workers AI using FLUX.1 [schnell]. Kiss
 - Cloudflare credential fields are CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN. Only their empty fields appear in the example environment. Never commit a real token.
 - A confirmed daily quota rejection is reported clearly and restores the reserved story attempt. No automatic retries or paid-provider fallback are performed.
 - Provider references: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/ and https://developers.cloudflare.com/workers-ai/platform/pricing/. Canva service-account terms: https://www.canva.dev/blog/developers/canva-service-accounts/.
+
+- Live verification succeeded with one Workers AI request through Kissa's authenticated comic endpoint using a synthetic story. The 1024 × 1024 image was validated, stored in an isolated preview database and displayed in the comic studio. Artwork uses its original aspect ratio, and the original caption and QR remain app-rendered. No real credentials or generated test media are committed.
