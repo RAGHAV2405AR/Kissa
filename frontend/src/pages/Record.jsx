@@ -6,6 +6,8 @@ import { startCapture } from '../lib/audio/capture';
 import { savePending, removePending, pendingFor } from '../lib/audio/pending';
 import StoryFlow from './StoryFlow';
 
+const MAX_AUDIO_MS = 300000;
+
 const words = {
   en: {
     title: 'Tell your story', record: 'Start recording', stop: 'Stop recording',
@@ -89,6 +91,8 @@ export default function Record({ lang }) {
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
   const [queued, setQueued] = useState(0);
+  const [rejected,setRejected]=useState([]);
+  const [limitReached,setLimitReached]=useState(false);
   const [seconds, setSeconds] = useState(0);
   const [questions, setQuestions] = useState([]);
   const [recordingTarget, setRecordingTarget] = useState(null);
@@ -100,6 +104,9 @@ export default function Record({ lang }) {
   const mounted = useRef(true);
   const failedStorage = useRef(new Map());
   const queuedIds = useRef(new Set());
+  const blocked = useRef(new Map());
+  const stopping = useRef(false);
+  const budget = useRef(MAX_AUDIO_MS);
 
   function update(clip) {
     if (!mounted.current) return;
@@ -120,7 +127,7 @@ export default function Record({ lang }) {
             method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: clip.audio,
           });
           break;
-        } catch (error) { if (attempt === 1) throw error; }
+        } catch (error) { if ([400,409,413,422].includes(error.status)||attempt === 1) throw error; }
       }
       await removePending(clip.id);
       failedStorage.current.delete(clip.id);
@@ -128,11 +135,20 @@ export default function Record({ lang }) {
       await refreshRecordings();
       try { await request(path + '/transcribe', { method: 'POST' }); await refreshRecordings(); }
       catch { /* The saved clip exposes its own retry control. */ }
-    } catch { if (mounted.current) setError('pending'); }
+    } catch (failure) {
+      if ([400,409,413,422].includes(failure.status)) {
+        blocked.current.set(clip.id,clip);
+        if (mounted.current) {
+          setRejected([...blocked.current.values()]);
+          setQueued(count=>Math.max(0,count-1));
+          if(failure.status===413)setLimitReached(true);
+        }
+      } else if (mounted.current) setError('pending');
+    }
   }
 
   function enqueue(clip) {
-    if (queuedIds.current.has(clip.id)) return;
+    if (queuedIds.current.has(clip.id)||blocked.current.has(clip.id)) return;
     queuedIds.current.add(clip.id);
     uploads.current = uploads.current.then(async () => {
       try { await deliver(clip); }
@@ -146,8 +162,9 @@ export default function Record({ lang }) {
       const pending = await pendingFor(storyId);
       const combined = new Map(pending.map(clip => [clip.id, clip]));
       for (const [id, clip] of failedStorage.current) combined.set(id, clip);
-      setQueued(combined.size);
-      for (const clip of combined.values()) enqueue(clip);
+      const retryable=[...combined.values()].filter(clip=>!blocked.current.has(clip.id));
+      setQueued(retryable.length);
+      for (const clip of retryable) enqueue(clip);
       await uploads.current;
     } catch { setError('saveFailed'); }
   }
@@ -172,13 +189,22 @@ export default function Record({ lang }) {
   useEffect(() => {
     if (state !== 'recording') return;
     const started = Date.now();
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250);
+    const timer = setInterval(() => {
+      const elapsed=Date.now()-started;
+      setSeconds(Math.floor(Math.min(elapsed,budget.current)/1000));
+      if(elapsed>=budget.current){setLimitReached(true);stop();}
+    },250);
     const prevent = event => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', prevent);
     return () => { clearInterval(timer); window.removeEventListener('beforeunload', prevent); };
   }, [state]);
 
   async function begin(target = 'story') {
+    if(queued>0||stopping.current)return;
+    const remaining=MAX_AUDIO_MS-clips.reduce((sum,clip)=>sum+clip.duration_ms,0);
+    if(remaining<100){setLimitReached(true);return;}
+    budget.current=Math.max(0,remaining-20);
+    setLimitReached(false);
     setState('starting'); setError(''); setSeconds(0);
     setRecordingTarget(target);
     try {
@@ -196,17 +222,20 @@ export default function Record({ lang }) {
         });
         pendingWrites.current.add(write);
         write.finally(() => pendingWrites.current.delete(write));
-      });
+      }, budget.current,()=>{setLimitReached(true);setTimeout(()=>{if(capture.current)stop();},0);});
       if (!mounted.current) {
         await capture.current.stop();
         capture.current = null;
         return;
       }
+      if(budget.current<100){await stop();return;}
       setState('recording');
     } catch { setError('mic'); setState('ready'); setRecordingTarget(null); setActiveRecordingId(null); }
   }
 
   async function stop() {
+    if(stopping.current)return;
+    stopping.current=true;
     setState('saving');
     try {
       await capture.current?.stop();
@@ -216,10 +245,12 @@ export default function Record({ lang }) {
       capture.current = null;
       await Promise.allSettled(pendingWrites.current);
       await uploads.current;
+      stopping.current=false;
       if (mounted.current) { setState('ready'); setRecordingTarget(null); setActiveRecordingId(null); }
     }
   }
 
+  const remainingMs=Math.max(0,MAX_AUDIO_MS-clips.reduce((sum,clip)=>sum+clip.duration_ms,0));
   const active = ['starting', 'recording', 'saving'].includes(state);
   const template = templates.find(item => item.id === story?.template_id);
   const questionFor = clip => [...questions].reverse().find(question => clip.position >= question.start_position)?.id;
@@ -238,7 +269,7 @@ export default function Record({ lang }) {
       </div>
       <div className="recording-clock">{here ? Math.floor(seconds / 60) : 0}:{here ? String(seconds % 60).padStart(2, '0') : '00'}</div>
       <button className="primary" onClick={here && state === 'recording' ? stop : () => begin(target)}
-        disabled={active && (!here || state !== 'recording')}>
+        disabled={active ? !here || state !== 'recording' : queued>0||remainingMs<100}>
         {here && state === 'recording' ? (main ? text.stop : text.stopAnswer) : here && state === 'saving' ? text.saving : main ? text.record : text.recordAnswer}
       </button>
       {here && <div className="live-transcript">
@@ -255,6 +286,15 @@ export default function Record({ lang }) {
       <RecordingEditor key={clip.id} clip={clip} number={index + 1} storyId={storyId} text={text}
         onUpdate={update} onRefresh={refreshRecordings} disabled={active || queued > 0}/>);
   }
+  async function discardRejected(id){
+    if(!window.confirm(lang==='hi'?'अस्वीकृत ऑडियो को इस डिवाइस से हटाएँ?':'Discard this rejected local audio clip?'))return;
+    await removePending(id);failedStorage.current.delete(id);blocked.current.delete(id);
+    setRejected([...blocked.current.values()]);
+  }
+  function downloadRejected(clip){
+    const url=URL.createObjectURL(clip.audio),link=document.createElement('a');
+    link.href=url;link.download='kissa-rejected-recording.wav';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   return <main className="inner recording-page">
     {!active && <Link className="back" to="/memories">← {text.back}</Link>}
     <h1>{text.title}</h1>
@@ -265,6 +305,9 @@ export default function Record({ lang }) {
       {queued > 0 && <p>{queued} {text.saving}</p>}
       {!active && queued > 0 && <button className="secondary-action" onClick={retryPending}>{text.retryUploads}</button>}
     </section>}
+    <p className="clip-note">{lang==='hi'?'कुल रिकॉर्डिंग समय शेष':'Total recording time remaining'}: {Math.floor(remainingMs/60000)}:{String(Math.floor(remainingMs/1000)%60).padStart(2,'0')}</p>
+    {limitReached&&<p role="status" className="notice">{lang==='hi'?'पाँच मिनट की रिकॉर्डिंग सीमा पूरी हुई।':'The five-minute total recording limit has been reached. Your saved recording remains available.'}</p>}
+    {rejected.length>0&&<div className="panel"><p>{lang==='hi'?'कुछ स्थानीय रिकॉर्डिंग स्वीकार नहीं हुईं।':'Some local clips could not be accepted. You can continue with the saved recordings.'}</p>{rejected.map(clip=><div className="clip-actions" key={clip.id}><button className="secondary-action" onClick={()=>downloadRejected(clip)}>Download unsent audio</button><button className="secondary-action" onClick={()=>discardRejected(clip.id)}>Discard local clip</button></div>)}</div>}
     {error && <p role="alert" className="notice">{text[error]}</p>}
     <h2>{text.transcript}</h2>
     {clips.length === 0 && <p>{text.empty}</p>}

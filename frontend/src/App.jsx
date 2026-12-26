@@ -1,3 +1,4 @@
+import Turnstile from './pages/Turnstile';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import { templates } from './templates';
@@ -82,15 +83,19 @@ function Start({ text, lang }) {
   const template = templates.find(item => item.id === params.get('template'));
   const [agreed, setAgreed] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
+  const [config,setConfig]=useState(null);
+  const [challenge,setChallenge]=useState('');
+  const [attempt,setAttempt]=useState(0);
+  useEffect(()=>{let active=true;request('/config').then(value=>{if(active)setConfig(value);}).catch(()=>{if(active)setError('Could not load security verification. Refresh and retry.');});return()=>{active=false;};},[]);
   const navigate = useNavigate();
   async function submit(event) {
     event.preventDefault();
-    setPending(true); setError(false);
+    setPending(true); setError('');
     try {
-      const story = await request('/stories', { method:'POST', body:JSON.stringify({ template_id:template?.id ?? null, language:lang, consent:agreed }) });
+      const story = await request('/stories', { method:'POST', body:JSON.stringify({ template_id:template?.id ?? null, language:lang, consent:agreed, turnstile_token:challenge }) });
       navigate('/record/' + story.id);
-    } catch { setError(true); setPending(false); }
+    } catch(failure) { setError(failure.message||text.error); setPending(false);setChallenge('');setAttempt(value=>value+1); }
   }
   return <main className="inner"><Link className="back" to="/">← Kissa</Link>
     <h1>{template ? template[lang] : text.start}</h1>
@@ -98,8 +103,9 @@ function Start({ text, lang }) {
     <form className="panel" onSubmit={submit}>
       <h2>{text.consent}</h2><p>{text.consentText}</p>
       <label className="checkbox"><input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)}/>{text.agree}</label>
-      {error && <p role="alert">{text.error}</p>}
-      <button className="primary" disabled={!agreed || pending}>{pending ? '…' : text.continue}</button>
+      {config?.turnstile_required&&config.turnstile_site_key&&<Turnstile siteKey={config.turnstile_site_key} attempt={attempt} onToken={setChallenge} onError={setError}/>}
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" disabled={!agreed || pending || !config || config.turnstile_required&&!challenge}>{pending ? '…' : text.continue}</button>
     </form>
   </main>;
 }

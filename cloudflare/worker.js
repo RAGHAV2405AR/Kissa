@@ -147,6 +147,15 @@ function wavParts(buffer) {
     fail(400,'Invalid 16 kHz mono WAV clip.');
   return {duration:Math.round((buffer.byteLength-44)/32),data:new Uint8Array(buffer,44)};
 }
+export function silentWav(buffer){
+  const data=wavParts(buffer).data,view=new DataView(data.buffer,data.byteOffset,data.byteLength);
+  let sum=0,peak=0;
+  for(let i=0;i<view.byteLength;i+=2){
+    const amplitude=Math.abs(view.getInt16(i,true)/32768);
+    sum+=amplitude*amplitude;peak=Math.max(peak,amplitude);
+  }
+  return peak<0.015&&Math.sqrt(sum/(view.byteLength/2))<0.003;
+}
 function combineWav(buffers) {
   const chunks=buffers.map(wavParts).map(p=>p.data);
   const count=chunks.reduce((n,c)=>n+c.length,0), out=new Uint8Array(44+count);
@@ -183,13 +192,27 @@ export class MemoryStore extends DurableObject {
     if(!Number.isInteger(dailyLimit)||!Number.isInteger(totalLimit)||dailyLimit<=0||totalLimit<=0)
       fail(503,'Provider budget is unavailable.');
     const day=new Date().toISOString().slice(0,10);
+    const dailyKey=`quota:${kind}:daily`,totalKey=`quota:${kind}:total`,rejectedKey=`quota:${kind}:rejected`;
     await this.store.transaction(async tx=>{
-      const dailyKey=`quota:${kind}:daily`, totalKey=`quota:${kind}:total`;
+      const rejected=await tx.get(rejectedKey);
+      if(rejected?.day===day&&(rejected.count>=dailyLimit||rejected.cooldown>Date.now()))fail(429,'The provider is temporarily unavailable. Try again later.');
       const daily=await tx.get(dailyKey), count=daily?.day===day?daily.count:0;
       const total=await tx.get(totalKey)||0;
       if(count>=dailyLimit||total>=totalLimit) fail(429,'The shared AI generation limit has been reached. Please try again later.');
       await tx.put({[dailyKey]:{day,count:count+1},[totalKey]:total+1});
     });
+    // Only explicit upstream rejection before inference may be refunded.
+    let released=false;
+    return async (status=0)=>{
+      if(released)return;released=true;
+      await this.store.transaction(async tx=>{
+        const daily=await tx.get(dailyKey),total=await tx.get(totalKey)||0;
+        const rejected=await tx.get(rejectedKey),count=rejected?.day===day?rejected.count:0;
+        const updates={[totalKey]:Math.max(0,total-1),[rejectedKey]:{day,count:count+1,cooldown:status===429?Date.now()+60000:0}};
+        if(daily?.day===day)updates[dailyKey]={day,count:Math.max(0,daily.count-1)};
+        await tx.put(updates);
+      });
+    };
   }
   async fetch(request) {
     try{
@@ -200,6 +223,7 @@ export class MemoryStore extends DurableObject {
       }
       if(parts[0]!=='api') fail(404,'Not found.');
       if(parts[1]==='health'&&method==='GET') return ok({status:'ready'});
+      if(parts[1]==='config'&&method==='GET') return ok({turnstile_required:this.env.TURNSTILE_REQUIRED==='yes',turnstile_site_key:this.env.TURNSTILE_SITE_KEY||null});
       if(parts[1]==='listen'&&method==='GET') return await this.listen(parts.slice(2));
       if(parts[1]!=='stories') fail(404,'Not found.');
       const owner=ownerCookie(request);
@@ -234,14 +258,36 @@ export class MemoryStore extends DurableObject {
     const body=await jsonBody(request);
     if(body.consent!==true) fail(400,'Consent is required.');
     if(!['en','hi'].includes(body.language)||![null,undefined,'trip','college','laughter'].includes(body.template_id)) fail(422,'Invalid story details.');
-    const sid=randomId(), now=new Date().toISOString();
+    if(this.env.TURNSTILE_REQUIRED==='yes'){
+      if(!this.env.TURNSTILE_SECRET||!this.env.TURNSTILE_SITE_KEY)fail(503,'Story creation protection is unavailable.');
+      if(typeof body.turnstile_token!=='string'||!body.turnstile_token||body.turnstile_token.length>2048)fail(403,'Complete the security verification.');
+      let verification;
+      try{
+        const response=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:this.env.TURNSTILE_SECRET,response:body.turnstile_token,remoteip:request.headers.get('CF-Connecting-IP')||undefined}),signal:AbortSignal.timeout(10000)});
+        if(!response.ok)fail(503,'Security verification is unavailable.');
+        verification=await response.json();
+      }catch{fail(503,'Security verification is unavailable. Please retry.');}
+      if(!verification.success||verification.hostname!==new URL(request.url).hostname||verification.action!=='create-story')fail(403,'Security verification expired or failed. Please retry.');
+    }
+    const sid=randomId(), now=new Date().toISOString(),day=now.slice(0,10);
+    const ip=request.headers.get('CF-Connecting-IP');
     const story={id:sid,owner,template_id:body.template_id??null,language:body.language,created_at:now,clips:[],edits:{},followups:[],version:0,board:null,art:null,attempts:0,translations:{},token:null};
     await this.store.transaction(async tx=>{
       const count=await tx.get('story-count')||0;
       if(count>=200) fail(429,'Kissa’s shared story capacity has been reached.');
       const active=await tx.list({prefix:`collection:${owner}:`});
       if(active.size>=10) fail(429,'Delete an old memory before starting another.');
-      await tx.put({[storyKey(sid)]:story,[collectionKey(owner,sid)]:sid,'story-count':count+1});
+      const updates={[storyKey(sid)]:story,[collectionKey(owner,sid)]:sid,'story-count':count+1};
+      if(ip){
+        const stored=await tx.get('creation-rate');
+        const rate=stored?.day===day?stored:{day,salt:randomToken(),counts:{}};
+        const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(rate.salt+ip)));
+        const key=Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+        const previous=rate.counts[key]||0;
+        if(previous>=10)fail(429,'Daily memory creation limit reached. Please try tomorrow.');
+        rate.counts[key]=previous+1;updates['creation-rate']=rate;
+      }
+      await tx.put(updates);
     });
     return ok({id:sid,created_at:now},201,setOwner(owner,request));
   }
@@ -450,7 +496,8 @@ export class MemoryStore extends DurableObject {
       if(clip.transcript_raw!==null)return ok(clip);
       const buffer=await this.store.get(clipKey(story.id,id));
       if(!buffer)fail(404,'Audio not found.');
-      clip.transcript_raw=await this.models.transcribe(buffer);clip.status='transcribed';
+      if(silentWav(buffer)){clip.transcript_raw='';clip.status='silent';}
+      else{clip.transcript_raw=await this.models.transcribe(buffer);clip.status='transcribed';}
       await this.save(story);return ok(clip);
     }
     if(method==='GET'&&action==='audio')return media(await this.store.get(clipKey(story.id,id)),'audio/wav');
@@ -527,7 +574,7 @@ export class MemoryStore extends DurableObject {
         let result;
         if(this.models.bookProvider(references.length>0)==='comic-factory-public-sdxl'){
           if(input.consent_public!==true)fail(400,'Consent to the public SDXL service is required.');
-          result=await this.models.publicBookImage(board,board.panels[index],details,index);
+          result=await this.models.publicBookImage(board,board.panels[index],details,index,story.id,story.panel_attempts?.[index]||0);
         }else{
           const referenceKey=panelKey(story.id,'reference');
           let buffer=await this.store.get(referenceKey);

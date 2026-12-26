@@ -21,7 +21,7 @@ export async function renderFactory(env,prompt,dimensions,references,fetcher=fet
   const endpoint=origin.origin+'/gradio_api/call/render';
   const signal=AbortSignal.timeout(180000);
   const queued=await fetcher(endpoint,{method:'POST',headers,body:JSON.stringify(payload),signal});
-  if(!queued.ok)throw new Error('Comic Factory queue unavailable.');
+  if(!queued.ok){const error=new Error('Comic Factory queue unavailable.');if([400,401,403,404,422,429].includes(queued.status))error.rejectedStatus=queued.status;throw error;}
   const {event_id}=await queued.json();
   if(typeof event_id!=='string'||!/^[-a-zA-Z0-9]+$/.test(event_id))throw new Error('Invalid generation job.');
   const result=await fetcher(endpoint+'/'+event_id,{headers,signal});
@@ -44,7 +44,7 @@ export async function renderPublicFactory(env,prompts,dimensions,fetcher=fetch){
   const {prompt,prompt2}=typeof prompts==='string'?{prompt:prompts,prompt2:prompts}:prompts;
   if(!env.COMIC_FACTORY_HF_TOKEN)throw new Error('SDXL is not configured.');
   const headers={'Authorization':'Bearer '+env.COMIC_FACTORY_HF_TOKEN,'Content-Type':'application/json'};
-  const seed=crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff;
+  const seed=Number.isInteger(prompts.seed)?prompts.seed:crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff;
   const payload={
     prompt,negative_prompt:'speech bubble, caption, subtitle, text, watermark, orange color cast, distorted anatomy',
     prompt_2:prompt2,negative_prompt_2:'',use_negative_prompt:true,use_prompt_2:true,use_negative_prompt_2:false,
@@ -53,7 +53,7 @@ export async function renderPublicFactory(env,prompts,dimensions,fetcher=fetch){
   };
   const signal=AbortSignal.timeout(180000),base=PUBLIC_SDXL_ORIGIN+'/gradio_api/call';
   const queued=await fetcher(base+'/v2/predict',{method:'POST',headers,body:JSON.stringify(payload),signal});
-  if(!queued.ok)throw new Error('SDXL queue unavailable.');
+  if(!queued.ok){const error=new Error('SDXL queue unavailable.');if([400,401,403,404,422,429].includes(queued.status))error.rejectedStatus=queued.status;throw error;}
   const {event_id}=await queued.json();
   if(typeof event_id!=='string'||!/^[-a-zA-Z0-9]+$/.test(event_id))throw new Error('Invalid SDXL job.');
   const result=await fetcher(base+'/predict/'+event_id,{headers,signal});

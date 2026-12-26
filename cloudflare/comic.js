@@ -43,11 +43,11 @@ export function characterReferencePrompt(details, board) {
 /** SDXL uses short CLIP input sequences. Put the actual event and cast before style. */
 export function sdxlPanelPrompts(panel,details) {
   const compact=(text,limit)=>text.trim().split(/\s+/).slice(0,limit).join(' ');
-  const cast=details.characters.map(person=>[person.gender,person.age&&person.age+' years old',person.appearance,person.clothing].filter(Boolean).join(', ')).filter(Boolean).join('; ');
+  const cast=details.characters.map(person=>[person.name,person.gender,person.age&&person.age+' years old',person.appearance,person.clothing].filter(Boolean).join(', ')).filter(Boolean).join('; ');
   const scene=compact(panel.scene||panel.caption,35);
   const characters=compact(cast,24);
   return {
     prompt:[scene,details.place&&compact(details.place,5),characters&&'Characters: '+characters,'modern full-color comic illustration, natural colors, inked linework'].filter(Boolean).join('. '),
-    prompt2:[scene,characters&&'Characters: '+characters,'realistic graphic novel, expressive faces, cinematic sequential art, no text'].filter(Boolean).join('. '),
+    prompt2:[characters&&'Characters: '+characters,scene,'realistic graphic novel, expressive faces, cinematic sequential art, no text'].filter(Boolean).join('. '),
   };
 }

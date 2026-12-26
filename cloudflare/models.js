@@ -56,7 +56,7 @@ export class Models {
   constructor(env, reserve) { this.env = env; this.reserve = reserve; }
   async sarvam(path, body) {
     if (!this.env.SARVAM_API_KEY) throw new ProviderError(503, 'Sarvam is temporarily unavailable.');
-    await this.reserve('sarvam');
+    const refund=await this.reserve('sarvam');
     const multipart = body instanceof FormData;
     const response = await fetch('https://api.sarvam.ai' + path, {
       method: 'POST', headers: {
@@ -64,7 +64,10 @@ export class Models {
         ...(multipart ? {} : { 'Content-Type': 'application/json' }),
       }, body: multipart ? body : JSON.stringify(body), signal: AbortSignal.timeout(65000),
     });
-    if (!response.ok) throw new ProviderError(502, 'Sarvam is temporarily unavailable. Please retry.');
+    if (!response.ok) {
+      if([400,401,403,404,422,429].includes(response.status))await refund?.(response.status);
+      throw new ProviderError(response.status===429?429:502, 'Sarvam is temporarily unavailable. Please retry.');
+    }
     return response.json();
   }
   async transcribe(buffer) {
@@ -84,12 +87,12 @@ export class Models {
     return bytesFromBase64(result.audios?.[0]);
   }
   async structured(prompt, context, name, schema) {
-    const result = await this.sarvam('/v1/chat/completions', {
+    const result = await this.sarvam('/v2/chat/completions', {
       model: 'sarvam-105b',
       messages: [{ role: 'system', content: "You are Kissa's storytelling assistant. Output only the requested JSON object." },
         { role: 'user', content: prompt + '\nInput data:\n' + JSON.stringify(context) + '\nReturn the requested result JSON, not the input data.' }],
       response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
-      reasoning_effort: 'low', temperature: 0.2, max_tokens: 2500,
+      reasoning_effort: 'none', temperature: 0.2, max_tokens: 2500,
     });
     return JSON.parse(result.choices[0].message.content);
   }
@@ -114,26 +117,24 @@ export class Models {
     }
   }
   async storyboard(clips, excerpts, details) {
-    try {
-      const result = await this.structured((this.env.COMIC_FACTORY_SPACE_URL||this.env.COMIC_FACTORY_PUBLIC==='yes')?factoryStoryPrompt(excerpts.length):storyboardPrompt,
-        { excerpts, memory: clips.map(c => c.text), details, target_language: languageHint(clips.at(-1).text) }, 'ScenePlan', storyboardSchema);
-      const title = result.title;
-      if (typeof title !== 'string' || !/[\p{L}\p{N}]/u.test(title) || title.length > 100 ||
-          !Array.isArray(result.scenes) || !result.scenes.length || result.scenes.length > MAX_PANELS) throw new Error('Invalid storyboard');
-      let previous = 0;
-      const panels = result.scenes.map(({excerpt_id,scene})=>{
-        const excerpt=excerpts.find(e=>e.excerpt_id===excerpt_id);
-        if(!excerpt||excerpt_id<=previous||typeof scene!=='string'||!/[\p{L}\p{N}]/u.test(scene)||scene.length>800)throw new Error('Invalid scene');
-        previous=excerpt_id;
-        const {excerpt_id:ignored,...panel}=excerpt;
-        return {...panel,scene};
-      });
-      return {title,panels,format:BOOK_FORMAT,generation_mode:'sarvam'};
-    } catch {
-      const title=excerpts[0].caption.split(/\s+/).slice(0,8).join(' ').slice(0,100);
-      const panels=excerpts.map(({excerpt_id,...panel})=>({...panel,scene:panel.caption}));
-      return {title,panels,format:BOOK_FORMAT,generation_mode:'fallback'};
+    const fallbackTitle=excerpts[0].caption.split(/\s+/).slice(0,8).join(' ').slice(0,100);
+    const validText=text=>typeof text==='string'&&/[\p{L}\p{N}]/u.test(text)&&!/^\s*(?:tbd|n\/?a|scene|caption|title|placeholder)\s*$/i.test(text);
+    let result;
+    try{
+      result=await this.structured(
+        factoryStoryPrompt(excerpts.length)+' Include one concise scene per supplied excerpt ID, preserve every supplied event and do not output placeholders.',
+        {excerpts,memory:clips.map(c=>c.text),details,target_language:languageHint(clips.at(-1).text)},'ScenePlan',storyboardSchema);
+    }catch{}
+    const proposed=new Map();
+    for(const item of Array.isArray(result?.scenes)?result.scenes:[]){
+      if(item&&Number.isInteger(item.excerpt_id)&&validText(item.scene)&&item.scene.length<=800&&!proposed.has(item.excerpt_id))
+        proposed.set(item.excerpt_id,item.scene);
     }
+    const panels=excerpts.map(({excerpt_id,...panel})=>({...panel,scene:proposed.get(excerpt_id)||panel.caption}));
+    const matched=excerpts.filter(item=>proposed.has(item.excerpt_id)).length;
+    const hint=languageHint(clips.at(-1).text);
+    const validTitle=validText(result?.title)&&result.title.length<=100&&!(hint==='en'&&/[\p{Script=Devanagari}]/u.test(result.title));
+    return {title:validTitle?result.title:fallbackTitle,panels,format:BOOK_FORMAT,generation_mode:matched===excerpts.length&&validTitle?'sarvam':matched?'partial':'fallback'};
   }
   bookProvider(hasPhotos=false) {
     if(this.env.COMIC_FACTORY_SPACE_URL)return 'comic-factory-sdxl';
@@ -146,35 +147,37 @@ export class Models {
     if(provider==='comic-factory-public-sdxl')return Boolean(this.env.COMIC_FACTORY_HF_TOKEN);
     return Boolean(this.env.AI);
   }
-  async publicBookImage(board,panel,details,index) {
+  async publicBookImage(board,panel,details,index,storyId='',attempt=0) {
     if(!this.env.COMIC_FACTORY_HF_TOKEN)throw new ProviderError(503,'Comic Factory is awaiting configuration.');
-    await this.reserve('image');
+    const scene=languageHint(panel.scene)==='hi'||languageHint(panel.scene)==='hinglish'?await this.translate(panel.scene,'en-IN'):panel.scene;
+    const refund=await this.reserve('image');
     try{
-      const buffer=await renderPublicFactory(this.env,sdxlPanelPrompts(panel,details),comicPanelDimensions(board.panels,index));
+      const seed=storyId?(parseInt(storyId.slice(0,8),16)+attempt*7919)&0x7fffffff:undefined;
+      const buffer=await renderPublicFactory(this.env,{...sdxlPanelPrompts({...panel,scene},details),seed},comicPanelDimensions(board.panels,index));
       const mime=imageMime(buffer);
       if(!mime)throw new Error('Invalid SDXL image.');
       return {buffer,mime,provider:'comic-factory-public-sdxl'};
-    }catch{throw new ProviderError(502,'SDXL could not complete this panel. Its shared free GPU quota may be exhausted. Please try later.');}
+    }catch(error){if(error.rejectedStatus)await refund?.(error.rejectedStatus);throw new ProviderError(error.rejectedStatus===429?429:502,'SDXL could not complete this panel. Its shared free GPU quota may be exhausted. Please try later.');}
   }
   async bookImage(board, panel, details, index, references, size=1024) {
     const prompt=size===448?characterReferencePrompt(details,board)+' '+references.map((ref,i)=>'Image '+i+' is '+ref.label+'; use only identity.').join(' '):imagePrompt(board, panel, details, index, references);
     const dimensions=size===448?{width:448,height:448}:comicPanelDimensions(board.panels,index);
     if(this.env.COMIC_FACTORY_SPACE_URL){
       if(!factoryConfigured(this.env))throw new ProviderError(503,'Comic Factory is awaiting configuration.');
-      await this.reserve('image');
+      const refund=await this.reserve('image');
       try {
         const buffer=bytesFromBase64(await renderFactory(this.env,prompt,dimensions,references));
         const mime=imageMime(buffer);
         if(!mime||buffer.byteLength>1900000)throw new Error('Invalid artwork.');
         return {buffer,mime,provider:'comic-factory-sdxl'};
-      }catch{throw new ProviderError(502,'Comic Factory could not complete this panel. Retry when its free GPU quota is available.');}
+      }catch(error){if(error.rejectedStatus)await refund?.(error.rejectedStatus);throw new ProviderError(502,'Comic Factory could not complete this panel. Retry when its free GPU quota is available.');}
     }
     const form = new FormData();
     form.append('prompt',prompt);
     form.append('width', String(dimensions.width)); form.append('height', String(dimensions.height));
     references.forEach((ref, i) => form.append('input_image_' + i, new Blob([ref.buffer], {type: ref.mime}), 'reference-' + i));
     const body = new Response(form);
-    await this.reserve('image');
+    const refund=await this.reserve('image');
     let result;
     try {
       result = await this.env.AI.run('@cf/black-forest-labs/flux-2-klein-4b', {
@@ -184,7 +187,7 @@ export class Models {
       const mime = imageMime(buffer);
       if (!mime || buffer.byteLength > 1900000) throw new Error('Invalid media');
       return {buffer, mime};
-    } catch { throw new ProviderError(502, 'Illustration unavailable. Please retry the panel.'); }
+    } catch(error) { if([400,401,403,404,422,429].includes(error?.status))await refund?.(error.status);throw new ProviderError(502, 'Illustration unavailable. Please retry the panel.'); }
   }
   async image(scene) {
     await this.reserve('image');
