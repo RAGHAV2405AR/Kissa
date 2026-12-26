@@ -22,6 +22,7 @@ new_sqlite_classes = ["MemoryStore"]
 
 [vars]
 COMIC_FACTORY_PUBLIC = "yes"
+TURNSTILE_REQUIRED = "yes"
 SARVAM_DAILY_LIMIT = "120"
 SARVAM_TOTAL_LIMIT = "600"
 IMAGE_DAILY_LIMIT = "30"
