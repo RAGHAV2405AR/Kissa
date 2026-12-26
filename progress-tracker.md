@@ -1,7 +1,7 @@
 # Progress Tracker
 
 ## Current Phase
-- Part 4 implementation and local review complete on feature/part-4-comic-keepsake. Live Gemini image generation, deployed QR scanning and extended real-phone recording remain pending.
+- Part 4 merged into main. Automated free-plan image provider integration is on feature/free-comic-image-generation. Live Workers AI generation verified. Deployed QR scanning and extended real-phone recording remain pending.
 
 ## Current Goal
 - Complete the public release checks with live image generation and a real friend and family story.
@@ -205,3 +205,30 @@ Never cut: the teller's real voice, approved captions, the printed page,
 
 ## Session Notes
 - Specifications reviewed and revised. Part 1 application source is now in frontend/ and backend/. Local production build and browser consent-to-library flow passed. GitHub push completed at https://github.com/RAGHAV2405AR/Kissa. Public deployment requires hosting configuration.
+
+## Automated comic image provider
+
+- [x] Reviewed the Canva free comic editor and service API terms. Server-side no-sign-in access requires purchased API credits, so it does not meet the project's free requirement.
+- [x] Implemented Cloudflare Workers AI FLUX.1 schnell server-side adapter, approved-scene prompt, payload validation, retry and quota handling. Existing comic studio, artwork cache, QR and PDF export use the selected provider. Gemini is available through explicit configuration only.
+- [x] Verified provider and comic regression tests using mocked HTTP responses and no paid requests.
+- [x] Configured the Workers AI account ID and scoped API token privately in ignored backend/.env. One live request through Kissa's approved-comic endpoint returned a valid 1024 × 1024 JPEG (745072 bytes) for a synthetic friend memory. The browser loaded the full illustration and QR successfully; no personal memory was sent. Adjusted the artwork frame to preserve the generated image's native aspect ratio.
+
+- [x] Exported the live-generated illustrated keepsake as a one-page PDF from the browser, with the caption and listening QR. No additional image request was needed.
+
+## Multilingual comic reading
+
+- [x] Added owner-authorized title and caption translation using Mayura and Sarvam Translate for English and 22 Indian target languages. The original approved text, artwork and audio are preserved.
+- [x] Added language selector, cached translation reuse, selected-language PDF export, language-aware QR listening page, and same-tab return navigation preserving language.
+- [x] Validated permission checks, cache, partial failure recovery, unsupported language rejection, source invalidation, original WAV byte equality and model routing with regression tests. All eight backend tests and production frontend build pass.
+- [x] Verified live Hindi translation through Mayura and explicit-source Sarvam Translate. Browser confirmed Hindi text and exported PDF, unchanged audio link when switching languages, and same-tab return. Reused the existing generated synthetic art; no additional image request.
+- [ ] Live multilingual evaluation beyond Hindi and printed QR on another device after deployment.
+
+## Cloudflare public deployment
+
+- [x] Implemented Cloudflare Worker and SQLite-backed Durable Object backend preserving Kissa's API and frontend workflow. Local development data stays in its local database.
+- [x] Configured same-origin SPA routing, secure HTTPS owner cookies, private audio and image storage, revocable QR playback, translation caching, bounded public AI requests and storage.
+- [x] Wrangler local smoke test passed (consent, idempotent audio upload, transcript editing, ownership, question fallback, storyboard, approval, original WAV playback, revoke and delete). Existing eight Python regressions and production build passed. Wrangler dry run passed.
+- [x] Permanent deployment verified at https://kissa.raghav-sunday-dev.workers.dev/. A scoped deployment token was used after the OAuth session failed; both the deployment token and Sarvam credential are stored outside Git.
+- [x] Production browser check verified homepage, consent, recording screen, memory library and draft deletion. Live synthetic speech end-to-end smoke test verified Saaras transcription, actual Sarvam 105B follow-up and storyboard, Bulbul WAV, FLUX illustration, Hindi translation, share URL, original audio equality, revocation and cleanup.
+- [x] Resolved a deployed Sarvam 105B REST path/schema mismatch and reran both explicit generation-mode checks and the full live smoke test.
+- [ ] Extended real-phone and printed QR scanning checks remain pending.

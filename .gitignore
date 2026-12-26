@@ -10,3 +10,7 @@ __pycache__/
 .pytest_cache/
 kissa-preview.html
 kissa-preview.png
+
+.wrangler/
+.dev.vars
+.dev.vars.*

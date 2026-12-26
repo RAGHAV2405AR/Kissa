@@ -13,7 +13,7 @@
 | STT      | Saaras (`saaras:v4`)                | Transcription |
 | LLM      | Sarvam 105B (`sarvam-105b`)         | Follow-ups, storyboard |
 | TTS      | Bulbul (`bulbul:v4-flash`)          | Asks questions aloud |
-| Images   | Gemini image model (`IMAGE_MODEL`)  | Single approved scene illustration |
+| Images   | Cloudflare Workers AI (FLUX.1 schnell)  | Single approved scene illustration |
 | QR       | `qrcode` npm package                | Code on printed page |
 
 Model IDs live in env vars. Three planned Sarvam products: Saaras,
@@ -222,3 +222,33 @@ The private collection is relationship-neutral and can contain stories about any
 - The owner can delete a draft or comic from My memories. SQLite foreign-key cascades remove story media, edits, follow-ups, storyboard, image and share token; the browser clears pending audio for the deleted story. Deleting a story or editing its content invalidates its previous listening link permanently. A new publication requires renewed consent.
 - API responses are private and non-cacheable, including validation errors. The frontend suppresses referrers from listening links. Provider error handling exposes a safe message and refreshes the remaining illustration budget; malformed image payloads are rejected.
 - Comic navigation stays in the same tab. Owner navigation state is used for the return link and never grants editing authority to a QR recipient.
+
+### Automated free-plan comic generation
+
+The default image provider is Cloudflare Workers AI using FLUX.1 [schnell]. Kissa sends the approved scene from its FastAPI backend directly to the image API and caches the resulting image under the approved storyboard fingerprint. Users generate illustrations from the existing comic studio, including redraw and the PDF/QR workflow, without a separate provider login. The application owner supplies a Workers AI API token and account ID privately. Use an account on Workers Free for the provider-enforced daily allocation; Kissa also keeps its three-attempt limit per story and never switches to a paid provider automatically. Gemini remains an explicit optional provider through KISSA_IMAGE_PROVIDER=gemini.
+
+- Canva was considered. Its service applications require an eligible plan and purchased API credits, while its free comic editor is a separate user workflow.
+- Cloudflare credential fields are CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN. Only their empty fields appear in the example environment. Never commit a real token.
+- A confirmed daily quota rejection is reported clearly and restores the reserved story attempt. No automatic retries or paid-provider fallback are performed.
+- Provider references: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/ and https://developers.cloudflare.com/workers-ai/platform/pricing/. Canva service-account terms: https://www.canva.dev/blog/developers/canva-service-accounts/.
+
+- Live verification succeeded with one Workers AI request through Kissa's authenticated comic endpoint using a synthetic story. The 1024 × 1024 image was validated, stored in an isolated preview database and displayed in the comic studio. Artwork uses its original aspect ratio, and the original caption and QR remain app-rendered. No real credentials or generated test media are committed.
+
+### Multilingual comic reading
+
+- Mayura (`mayura:v1`) handles automatic language detection for common-language and mixed-language captions. Sarvam Translate (`sarvam-translate:v1`) supports 23 target languages using explicit source codes; clear English uses an explicit source and less obvious text for extended targets uses Sarvam language identification.
+- The comic studio translates the approved title and caption only, through the owner-authorized POST /api/stories/{id}/comic/translate endpoint. Each language is persisted against the approved board fingerprint. A reserved request prevents duplicate concurrent translations; successfully translated fields survive a later field failure so the retry only requests missing text.
+- Translated text is clearly marked as AI translation. The approved source caption, illustration and audio never change. Translations are removed when the story is edited or deleted.
+- The QR listening page exposes only completed, cached translations of the explicitly published comic. Public listeners can select an existing language without invoking paid APIs. The same share token and original recording are used for every language; the optional language query defaults the reading selection.
+- PDF and print use the selected reading language. The title and caption use language metadata and automatic text direction. The original-language view is always available.
+- Live Mayura Hindi translation and explicit-source Sarvam Translate title test succeeded. The isolated browser sample used the cached generated illustration and verified switching languages, Hindi PDF download, identical audio URL and return navigation.
+
+### Permanent Cloudflare deployment
+
+- The hosted build uses a Cloudflare Worker for the existing React SPA and an SQLite-backed Durable Object for persistent, server-side memory storage. The Worker routes APIs through the Durable Object; all browser routes and static assets remain on one HTTPS origin. The local Python implementation remains available for development, and no existing private local recordings are migrated.
+- Each cloud memory has an opaque secure collection cookie for ownership. Media is stored separately from story metadata; public listening tokens authorize only the approved caption, cached translations, and original recordings. Editing and deletion revoke public links.
+- The hosted backend calls Sarvam REST APIs for Saaras, Bulbul, 105B, Mayura and Sarvam Translate. Illustration uses the native Workers AI binding and existing FLUX.1 schnell model, so no Cloudflare token needs to be deployed. The Sarvam key is uploaded through Wrangler's encrypted secret facility.
+- Public demo capacity is bounded by configurable daily and lifetime provider-request budgets in wrangler.toml (120/600 Sarvam requests, 30/120 image requests), three illustrations per story, five minutes of audio, ten stories per collection, and 200 active stories shared across the demo. Cloudflare Free plan limits still apply.
+- Local Cloudflare runtime and dry-run deployment tests passed. Production deployment uses a scoped Cloudflare deployment token with Workers script and account permissions. The smoke-test script exercises consent, ownership, recording storage, approval, sharing, audio equality, revocation, and cleanup; its optional live mode tests provider APIs using synthetic speech.
+
+- Production release verified at https://kissa.raghav-sunday-dev.workers.dev/ using a synthetic speech test across all provider integrations. The 105B REST adapter uses the SDK's /v1/chat/completions route with the same validated schema and prompts as the local backend. All test memories were removed.

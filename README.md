@@ -2,24 +2,26 @@
 
 **Good times. Great stories.**
 
+**[Open Kissa](https://kissa.raghav-sunday-dev.workers.dev/)**
+
 Kissa is a platform for friends and family to preserve their shared memories as illustrated comics that can be read, heard and treasured.
 
 ## The idea
 
 Some of our best memories live in conversations: college days, road trips, spontaneous adventures and stories shared over chai. Kissa helps people capture those moments and turn them into personal keepsakes.
 
-## What Kissa will do
+## What Kissa does
 
 - Help users recall memories through illustrated story prompts.
 - Capture conversations in Hindi and Hinglish.
 - Ask personalized follow-up questions to uncover meaningful details.
-- Transform approved memories into illustrated comics.
+- Transform approved memories into illustrated comics with translated reading options.
 - Create printable keepsakes with QR codes that play the original storyteller's voice.
 
 ## Powered by Sarvam AI
 
 Kissa integrates Saaras V4 in its recording workflow, Sarvam 105B for
-conversational assistance and storyboards, and Bulbul for spoken prompts.
+conversational assistance and storyboards, Bulbul for spoken prompts, and Mayura / Sarvam Translate for multilingual comics.
 
 ### 1. Saaras V4 — Speech-to-text
 
@@ -42,7 +44,7 @@ conversational assistance and storyboards, and Bulbul for spoken prompts.
 - Work with exact narration excerpts selected and verified by Kissa from the saved transcript.
 - Bring the reviewed story into a dedicated comic-book creation screen.
 
-Kissa will validate caption references against the approved transcript and require the storyteller's approval before rendering the comic.
+Kissa validates caption references against the approved transcript and require the storyteller's approval before rendering the comic.
 
 ### 3. Bulbul V4 Flash — Text-to-speech
 
@@ -54,12 +56,32 @@ Kissa will validate caption references against the approved transcript and requi
 - Support a conversational, voice-first experience that makes it easier to continue sharing a memory.
 - Guide users through spoken interaction during the storytelling session.
 
-The finished keepsake's QR code will play the original recorded voice of the storyteller.
+### 4. Mayura / Sarvam Translate — Multilingual comic reading
 
-Together, these integrations will support the flow from spoken memory to editable transcript, personalized follow-up conversation, approved storyboard and illustrated keepsake.
+**Models:** `mayura:v1` and `sarvam-translate:v1`
+
+**Status:** Implemented and verified with live Hindi translation of a synthetic comic.
+
+- Translate the approved title and caption into a preferred reading language.
+- Offer English and 22 scheduled Indian target languages through the model pair.
+- Preserve the approved text and original voice, including on the listening page and translated PDF.
+
+The finished keepsake's QR code plays the original recorded voice of the storyteller.
+
+Together, these integrations support the flow from spoken memory to editable transcript, personalized follow-up conversation, approved storyboard and illustrated keepsake.
 
 ## Hackathon
 
 Built by **Raghav Bhardwaj** for the **Call Family More** track of the Sarvam AI Year-End Hackathon 2026. The project serves friends and family equally.
 
-Currently in development.
+The public website is deployed on Cloudflare Workers, with persistent cloud storage.
+
+## How to use Kissa
+
+1. Open Kissa and select **Start a memory** or a story prompt.
+2. Get the storyteller's consent, record a memory, and review the transcript.
+3. Answer or skip the follow-up questions, then create and approve the storyboard.
+4. Generate the comic illustration and optionally translate its title and caption.
+5. Create a listening QR with consent and download or print the comic.
+
+Open **My memories** in the same browser to revisit or delete stories. The public hackathon deployment has shared AI usage limits and a five-minute recording limit per memory.
