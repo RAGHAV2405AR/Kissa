@@ -21,6 +21,7 @@ tag = "v1"
 new_sqlite_classes = ["MemoryStore"]
 
 [vars]
+COMIC_FACTORY_PUBLIC = "yes"
 SARVAM_DAILY_LIMIT = "120"
 SARVAM_TOTAL_LIMIT = "600"
 IMAGE_DAILY_LIMIT = "30"
