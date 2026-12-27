@@ -5,6 +5,10 @@ import wave
 import json
 import logging
 import hashlib
+import re
+import base64
+from hmac import compare_digest
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import secrets
 import time
 from contextlib import closing, contextmanager
@@ -28,7 +32,9 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 
 app = FastAPI(title="Kissa API")
 database = Path(os.getenv("KISSA_DATABASE", str(Path(__file__).parent.parent / "local.sqlite3")))
-cookie_name = "kissa_collection"
+legacy_cookie_name = "kissa_collection"
+SESSION_TTL = 365 * 86400
+TOKEN_PATTERN = re.compile(r"[a-f0-9]{64}")
 secure_cookie = os.getenv("KISSA_SECURE_COOKIE", "false").lower() == "true"
 logger = logging.getLogger("uvicorn.error")
 
@@ -87,6 +93,28 @@ def connection() -> Iterator[sqlite3.Connection]:
             board_key TEXT NOT NULL, language TEXT NOT NULL,
             title TEXT, caption TEXT, started REAL,
             PRIMARY KEY(story_id, board_key, language))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS auth_collections (
+            owner TEXT PRIMARY KEY REFERENCES collections(id), generation INTEGER NOT NULL DEFAULT 0,
+            recovery_hash TEXT UNIQUE)""")
+        db.execute("CREATE TABLE IF NOT EXISTS migrated_sessions (token_hash TEXT PRIMARY KEY, seed TEXT)")
+        if "seed" not in {row["name"] for row in db.execute("PRAGMA table_info(migrated_sessions)")}:
+            db.execute("ALTER TABLE migrated_sessions ADD COLUMN seed TEXT")
+        db.execute("""CREATE TABLE IF NOT EXISTS auth_sessions (
+            token_hash TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES collections(id),
+            generation INTEGER NOT NULL, created REAL NOT NULL, expires REAL NOT NULL, last_seen REAL NOT NULL DEFAULT 0, migration_hash TEXT)""")
+        if "last_seen" not in {row["name"] for row in db.execute("PRAGMA table_info(auth_sessions)")}:
+            db.execute("ALTER TABLE auth_sessions ADD COLUMN last_seen REAL NOT NULL DEFAULT 0")
+        if "migration_hash" not in {row["name"] for row in db.execute("PRAGMA table_info(auth_sessions)")}:
+            db.execute("ALTER TABLE auth_sessions ADD COLUMN migration_hash TEXT")
+        db.execute("""CREATE TABLE IF NOT EXISTS auth_rate (
+            key TEXT PRIMARY KEY, window INTEGER NOT NULL, count INTEGER NOT NULL)""")
+        if "token_hash" not in {row["name"] for row in db.execute("PRAGMA table_info(comic_shares)")}:
+            try:
+                db.execute("ALTER TABLE comic_shares ADD COLUMN token_hash TEXT")
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc):
+                    raise
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS comic_shares_hash ON comic_shares(token_hash)")
         yield db
 
 
@@ -105,8 +133,11 @@ class RecordingTranscriptInput(BaseModel):
 
 
 def owned_story(db: sqlite3.Connection, request: Request, story_id: str) -> sqlite3.Row:
-    row = db.execute("SELECT * FROM stories WHERE id = ? AND collection_id = ?",
-                     (story_id, request.cookies.get(cookie_name))).fetchone()
+    token = getattr(request.state, "token", None)
+    row = db.execute("""SELECT stories.* FROM stories JOIN auth_sessions s ON s.owner=stories.collection_id
+                     JOIN auth_collections c ON c.owner=s.owner WHERE stories.id=? AND s.token_hash=?
+                     AND s.expires>? AND s.generation=c.generation""",
+                     (story_id, token_hash(token) if token else None, time.time())).fetchone()
     if not row:
         raise HTTPException(404, "Story not found")
     return row
@@ -114,8 +145,115 @@ def owned_story(db: sqlite3.Connection, request: Request, story_id: str) -> sqli
 
 def check_origin(request: Request) -> None:
     origin = request.headers.get("origin")
-    if origin and origin not in {f"{request.url.scheme}://{request.headers.get('host')}", os.getenv("KISSA_ALLOWED_ORIGIN", "http://127.0.0.1:5173")}:
+    allowed = {f"{request.url.scheme}://{request.headers.get('host')}", os.getenv("KISSA_ALLOWED_ORIGIN", "http://127.0.0.1:5173")}
+    if not origin or origin not in allowed or request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}:
         raise HTTPException(403, "Invalid origin")
+
+
+def share_cipher():
+    secret = os.getenv("AUTH_SHARE_SECRET", "")
+    if len(secret) < 32:
+        raise HTTPException(503, "Sharing security is not configured")
+    return AESGCM(hashlib.sha256(secret.encode()).digest())
+
+
+def encrypt_share(token, story_id):
+    nonce = secrets.token_bytes(12)
+    encrypted = share_cipher().encrypt(nonce, token.encode(), story_id.encode())
+    return base64.urlsafe_b64encode(nonce + encrypted).decode()
+
+
+def decrypt_share(value, story_id):
+    payload = base64.urlsafe_b64decode(value)
+    return share_cipher().decrypt(payload[:12], payload[12:], story_id.encode()).decode()
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def csrf_for(token: str) -> str:
+    return token_hash("kissa-csrf:" + token)
+
+
+def cookie_name(request: Request) -> str:
+    return "__Host-kissa_session" if secure_cookie or request.url.scheme == "https" else "kissa_session"
+
+
+def read_cookie(request: Request, name: str):
+    values = [value.partition("=")[2] for value in request.headers.get("cookie", "").split(";") if value.strip().startswith(name + "=")]
+    if len(values) > 1:
+        raise HTTPException(403, "Ambiguous session cookie")
+    return values[0] if values and TOKEN_PATTERN.fullmatch(values[0]) else None
+
+
+def issue_session(db, owner=None, generation=0):
+    if owner is None:
+        owner = uuid4().hex
+        db.execute("INSERT INTO collections VALUES (?)", (owner,))
+        db.execute("INSERT INTO auth_collections VALUES (?,0,NULL)", (owner,))
+    token = secrets.token_hex(32)
+    now = time.time()
+    db.execute("INSERT INTO auth_sessions (token_hash,owner,generation,created,expires,last_seen) VALUES (?,?,?,?,?,?)", (token_hash(token), owner, generation, now, now + SESSION_TTL, now))
+    return token, owner
+
+
+def resolve_session(db, request, allow_legacy=False):
+    current = read_cookie(request, cookie_name(request))
+    legacy = None if current or not allow_legacy else read_cookie(request, legacy_cookie_name)
+    token = current or legacy
+    if token is None:
+        return None, None
+    hashed = token_hash(token)
+    row = db.execute("SELECT s.owner,s.migration_hash FROM auth_sessions s JOIN auth_collections c ON c.owner=s.owner WHERE token_hash=? AND s.expires>? AND s.generation=c.generation", (hashed, time.time())).fetchone()
+    if row:
+        if row["migration_hash"]:
+            db.execute("UPDATE migrated_sessions SET seed=NULL WHERE token_hash=?", (row["migration_hash"],))
+            db.execute("UPDATE auth_sessions SET migration_hash=NULL WHERE token_hash=?", (hashed,))
+        db.execute("UPDATE auth_sessions SET last_seen=? WHERE token_hash=? AND last_seen<?", (time.time(), hashed, time.time()-86400))
+        return token, row["owner"]
+    if legacy:
+        pending = db.execute("SELECT seed FROM migrated_sessions WHERE token_hash=?", (hashed,)).fetchone()
+        if pending:
+            if pending["seed"]:
+                replacement = token_hash("kissa-migration:" + legacy + ":" + pending["seed"])
+                record = db.execute("""SELECT s.owner FROM auth_sessions s JOIN auth_collections c ON c.owner=s.owner
+                    WHERE token_hash=? AND s.expires>? AND s.generation=c.generation""", (token_hash(replacement), time.time())).fetchone()
+                if record:
+                    return replacement, record["owner"]
+            raise HTTPException(409, "Security session changed. Please retry.")
+    if legacy and db.execute("SELECT id FROM collections WHERE id=?", (legacy,)).fetchone():
+        owner = uuid4().hex
+        db.execute("INSERT INTO collections VALUES (?)", (owner,))
+        db.execute("UPDATE stories SET collection_id=? WHERE collection_id=?", (owner, legacy))
+        db.execute("DELETE FROM collections WHERE id=?", (legacy,))
+        db.execute("INSERT INTO auth_collections VALUES (?,0,NULL)", (owner,))
+        seed = secrets.token_hex(32)
+        replacement = token_hash("kissa-migration:" + legacy + ":" + seed)
+        db.execute("INSERT INTO migrated_sessions VALUES (?,?)", (hashed, seed))
+        now = time.time()
+        db.execute("INSERT INTO auth_sessions (token_hash,owner,generation,created,expires,last_seen,migration_hash) VALUES (?,?,?,?,?,?,?)",
+                   (token_hash(replacement), owner, 0, now, now + SESSION_TTL, now, hashed))
+        return replacement, owner
+    return None, None
+
+
+def enforce_rate(db, request, kind, limit, owner=None):
+    # The local reference server also limits repeated session and recovery requests.
+    scope = owner or (request.client.host if request.client else "local")
+    window = int(time.time() // 3600)
+    key = token_hash(f"{kind}:{scope}:{window}")
+    row = db.execute("SELECT count FROM auth_rate WHERE key=?", (key,)).fetchone()
+    if row and row[0] >= limit:
+        raise HTTPException(429, "Request rate limit reached. Please retry later.")
+    db.execute("DELETE FROM auth_rate WHERE window<?", (window,))
+    db.execute("INSERT INTO auth_rate VALUES (?,?,1) ON CONFLICT(key) DO UPDATE SET count=count+1", (key, window))
+
+
+def set_session_cookie(response, request, token):
+    secure = secure_cookie or request.url.scheme == "https"
+    response.set_cookie(cookie_name(request), token, httponly=True, secure=secure, samesite="lax", max_age=SESSION_TTL)
+    response.delete_cookie(legacy_cookie_name, httponly=True, secure=secure, samesite="lax")
 
 
 def invalidate_publication(db: sqlite3.Connection, story_id: str) -> None:
@@ -166,12 +304,81 @@ def recording_groups(db: sqlite3.Connection, story_id: str) -> list[dict]:
 
 @app.middleware("http")
 async def protect_api_responses(request: Request, call_next):
-    response = await call_next(request)
-    if request.url.path.startswith("/api/"):
+    path = request.url.path
+    mutation = request.method not in {"GET", "HEAD"}
+    session_path = path == "/api/session" or path.startswith("/api/session/")
+    private = session_path or path == "/api/stories" or path.startswith("/api/stories/")
+    try:
+        if private:
+            if mutation:
+                check_origin(request)
+            with connection() as db:
+                db.execute("BEGIN IMMEDIATE")
+                token, owner = resolve_session(db, request, request.method == "GET" and path in {"/api/session", "/api/stories"})
+                if not token and not mutation and path in {"/api/session", "/api/stories"}:
+                    enforce_rate(db, request, "session", 30)
+                    token, owner = issue_session(db)
+                if mutation and path == "/api/session/recover" and token:
+                    enforce_rate(db, request, "recover", 20)
+                    enforce_rate(db, request, "recover-collection", 10, owner)
+            if mutation and (not token or not TOKEN_PATTERN.fullmatch(request.headers.get("x-kissa-csrf", "")) or not compare_digest(request.headers.get("x-kissa-csrf", ""), csrf_for(token))):
+                raise HTTPException(403, "Security session or CSRF token invalid")
+            request.state.token, request.state.owner = token, owner
+        response = await call_next(request)
+        if private and token and (path == "/api/session" or not read_cookie(request, cookie_name(request))) and not getattr(request.state, "rotated", False):
+            set_session_cookie(response, request, token)
+    except HTTPException as exc:
+        response = JSONResponse({"ok": False, "error": str(exc.detail)}, status_code=exc.status_code)
+    if path.startswith("/api/"):
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
     return response
+
+
+@app.get("/api/session")
+def get_session(request: Request):
+    with connection() as db:
+        row = db.execute("SELECT recovery_hash FROM auth_collections WHERE owner=?", (request.state.owner,)).fetchone()
+    return {"ok": True, "data": {"csrf": csrf_for(request.state.token), "has_recovery": bool(row and row[0])}}
+
+
+@app.post("/api/session/{action}")
+def manage_session(action: str, request: Request, response: Response, body: dict | None = None):
+    owner = request.state.owner
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT * FROM auth_collections WHERE owner=?", (owner,)).fetchone()
+        active = db.execute("SELECT 1 FROM auth_sessions WHERE token_hash=? AND generation=? AND expires>?", (token_hash(request.state.token), row["generation"], time.time())).fetchone()
+        if not active:
+            raise HTTPException(403, "Security session expired")
+        if action == "recovery":
+            code = secrets.token_hex(32)
+            db.execute("UPDATE auth_collections SET recovery_hash=? WHERE owner=?", (token_hash(code), owner))
+            return {"ok": True, "data": {"recovery_code": code}}
+        if action == "recover":
+            code = (body or {}).get("code")
+            if not isinstance(code, str) or not TOKEN_PATTERN.fullmatch(code):
+                raise HTTPException(404, "Recovery code unavailable")
+            row = db.execute("SELECT * FROM auth_collections WHERE recovery_hash=?", (token_hash(code),)).fetchone()
+            if not row:
+                raise HTTPException(404, "Recovery code unavailable")
+            owner = row["owner"]
+        elif action != "revoke":
+            raise HTTPException(404, "Not found")
+        generation = row["generation"] + 1
+        data = {}
+        recovery = row["recovery_hash"]
+        if action == "recover":
+            code = secrets.token_hex(32)
+            recovery = token_hash(code)
+            data["recovery_code"] = code
+        db.execute("UPDATE auth_collections SET generation=?,recovery_hash=? WHERE owner=?", (generation, recovery, owner))
+        db.execute("DELETE FROM auth_sessions WHERE owner=? OR token_hash=?", (owner, token_hash(request.state.token)))
+        token, _ = issue_session(db, owner, generation)
+    request.state.rotated = True
+    set_session_cookie(response, request, token)
+    return {"ok": True, "data": {**data, "csrf": csrf_for(token)}}
 
 
 @app.exception_handler(RequestValidationError)
@@ -185,14 +392,18 @@ async def api_error(request: Request, exc: HTTPException) -> JSONResponse:
 
 
 def collection(request: Request, response: Response, db: sqlite3.Connection) -> str:
-    token = request.cookies.get(cookie_name)
-    if token and db.execute("SELECT id FROM collections WHERE id = ?", (token,)).fetchone():
-        return token
-    token = uuid4().hex + uuid4().hex
-    db.execute("INSERT INTO collections VALUES (?)", (token,))
-    response.set_cookie(cookie_name, token, httponly=True, secure=secure_cookie,
-                        samesite="lax", max_age=60 * 60 * 24 * 365)
-    return token
+    owner = getattr(request.state, "owner", None)
+    token = getattr(request.state, "token", None)
+    active = token and db.execute("""SELECT 1 FROM auth_sessions s JOIN auth_collections c ON c.owner=s.owner
+        WHERE s.token_hash=? AND s.owner=? AND s.expires>? AND s.generation=c.generation""", (token_hash(token), owner, time.time())).fetchone()
+    if not active:
+        raise HTTPException(403, "Security session required")
+    return owner
+
+
+@app.get("/api/config")
+def config():
+    return {"ok": True, "data": {"turnstile_required": False, "turnstile_site_key": None}}
 
 
 @app.get("/api/health")
@@ -642,8 +853,12 @@ class ComicTranslationInput(BaseModel):
 def comic_state(db, story_id: str) -> dict:
     board, key = approved_comic(db, story_id)
     art = db.execute("SELECT board_key, image IS NOT NULL AS ready, attempts, started FROM comic_art WHERE story_id=?", (story_id,)).fetchone()
-    share = db.execute("SELECT token FROM comic_shares WHERE story_id=? AND board_key=?", (story_id, key)).fetchone()
-    token = share["token"] if share else None
+    share = db.execute("SELECT token,token_hash FROM comic_shares WHERE story_id=? AND board_key=?", (story_id, key)).fetchone()
+    token = None
+    if share:
+        token = decrypt_share(share["token"], story_id) if share["token_hash"] else share["token"]
+        if not share["token_hash"] and os.getenv("AUTH_SHARE_SECRET"):
+            db.execute("UPDATE comic_shares SET token=?,token_hash=? WHERE story_id=?", (encrypt_share(token, story_id), token_hash(token), story_id))
     public_url = os.getenv("KISSA_PUBLIC_URL", "").rstrip("/")
     return {**board, "art_ready": bool(art and art["ready"] and art["board_key"] == key),
             "art_version": art["attempts"] if art else 0,
@@ -779,9 +994,12 @@ def publish_comic(story_id: UUID, body: ComicPublication, request: Request):
         _, key = approved_comic(db, story_id.hex)
         if not recording_groups(db, story_id.hex):
             raise HTTPException(409, "No recording to share")
-        db.execute("""INSERT INTO comic_shares VALUES (?,?,?)
-            ON CONFLICT(story_id) DO UPDATE SET board_key=excluded.board_key,token=excluded.token
-            WHERE comic_shares.board_key != excluded.board_key""", (story_id.hex, key, secrets.token_urlsafe(32)))
+        existing = db.execute("SELECT board_key FROM comic_shares WHERE story_id=?", (story_id.hex,)).fetchone()
+        if not existing or existing["board_key"] != key:
+            token = secrets.token_urlsafe(32)
+            db.execute("""INSERT INTO comic_shares (story_id,board_key,token,token_hash) VALUES (?,?,?,?)
+                ON CONFLICT(story_id) DO UPDATE SET board_key=excluded.board_key,token=excluded.token,token_hash=excluded.token_hash""",
+                (story_id.hex, key, encrypt_share(token, story_id.hex), token_hash(token)))
         return {"ok": True, "data": comic_state(db, story_id.hex)}
 
 
@@ -799,7 +1017,7 @@ def revoke_comic(story_id: UUID, request: Request):
 
 
 def shared_comic(db, token: str):
-    share = db.execute("SELECT * FROM comic_shares WHERE token=?", (token,)).fetchone()
+    share = db.execute("SELECT * FROM comic_shares WHERE token_hash=? OR (token_hash IS NULL AND token=?)", (token_hash(token), token)).fetchone()
     if share:
         try:
             board, key = approved_comic(db, share["story_id"])

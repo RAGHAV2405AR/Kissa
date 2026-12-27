@@ -14,3 +14,8 @@ kissa-preview.png
 .wrangler/
 .dev.vars
 .dev.vars.*
+
+frontend/test-results/
+frontend/playwright-report/
+test-results/
+playwright-report/

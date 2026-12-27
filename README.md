@@ -40,7 +40,7 @@ conversational assistance and storyboards, Bulbul for spoken prompts, and Mayura
 **Status:** Implemented in Part 3 and verified with live synthetic-data requests.
 
 - Understand the storyteller's approved transcript and ask relevant follow-up questions about people, places, events and emotions.
-- Propose one unified illustration, a representative caption and a title for each story.
+- Propose up to eight ordered scenes and a distinctive title, using verified exact transcript excerpts for captions.
 - Work with exact narration excerpts selected and verified by Kissa from the saved transcript.
 - Bring the reviewed story into a dedicated comic-book creation screen.
 
@@ -94,4 +94,37 @@ The public website is deployed on Cloudflare Workers, with persistent cloud stor
 4. Generate the comic illustration and optionally translate its title and caption.
 5. Create a listening QR with consent and download or print the comic.
 
-Open **My memories** in the same browser to revisit or delete stories. The public hackathon deployment has shared AI usage limits and a five-minute total recording limit per memory (including follow-up answers). The public deployment also enforces a daily memory-creation limit per network.
+Open **My memories** in the same browser to revisit or delete stories. **Collection access and recovery** lets you create a private recovery code to restore memories on another device or disconnect other sessions. Keep the code private; using it rotates the code and revokes earlier sessions. The public hackathon deployment has shared AI usage limits and a five-minute total recording limit per memory (including follow-up answers). The public deployment also enforces a daily memory-creation limit per network.
+
+## Development
+
+Production uses Cloudflare Workers and the SQLite-backed Durable Object in `cloudflare/worker.js`. The Python backend is a separate local reference implementation. Use Node.js 24 and Python 3.13.
+
+```sh
+npm ci --prefix frontend
+npm run build --prefix frontend
+npx wrangler dev --var TURNSTILE_REQUIRED:no
+```
+
+For real provider calls in local development, configure ignored `.dev.vars` with your own server-only credentials. Never put real secrets in `.env.example`, source code or Git. The Worker can be exercised offline with fixture tests; its enabled providers need appropriate Cloudflare and Sarvam credentials for live calls.
+
+```sh
+node scripts/test_comic_worker.mjs
+node scripts/test_release_hardening.mjs
+node scripts/test_recording_limit.mjs
+node scripts/test_factory_renderer.mjs
+node scripts/test_remaining_issues.mjs
+cd frontend
+npx playwright install chromium
+npm run test:e2e
+```
+
+For the separate Python implementation, install `backend/requirements.txt` and run `python -m unittest discover -s backend/tests` from the repository root. CI runs the build, fixture regression tests and dependency audits without real API keys.
+
+### Deployment
+
+After testing, authenticate Wrangler against the intended account. Configure server secrets using `wrangler secret put` (including Sarvam, Turnstile, `AUTH_SHARE_SECRET` and the dedicated `COMIC_FACTORY_PUBLIC_HF_TOKEN`; see the authentication deployment instructions in `architecture.md`). Build and deploy via `npm run build --prefix frontend` followed by `npx wrangler deploy`. The production `TURNSTILE_REQUIRED` setting must remain enabled. Check `/api/health`, `/api/config` and a consented test memory after deployment. See `architecture.md` for the deployed design.
+
+### License
+
+Kissa's original code is MIT-licensed. Adapted third-party code and bundled fonts retain their existing licenses in `THIRD_PARTY_NOTICES.md`.
