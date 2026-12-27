@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fixtureStore, fixtureClient} from './test_comic_worker.mjs';
+import {fixtureStore, fixtureClient} from './worker_fixture.mjs';
 const {worker,storage,values}=fixtureStore();
 const origin='https://local.example';
 const legacy='a'.repeat(64),share='b'.repeat(64),historical='c'.repeat(64),sid='1'.repeat(32),clipId=crypto.randomUUID();

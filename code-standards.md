@@ -25,7 +25,7 @@
 - On model or network failure: one retry, then a clear error
 
 ## Data and Storage
-- Metadata in Postgres, media in Storage
+- Production metadata and media use a SQLite-backed Cloudflare Durable Object. The separate Python reference backend uses local SQLite and media storage.
 - Save each clip as soon as it is recorded, so nothing is lost
 
 ## Credentials
@@ -39,9 +39,10 @@
 ## File Organization
 - `frontend/` - React app
 - `backend/` - FastAPI app and tests
-- `supabase/` - schema SQL
-- `context/` - these documents
+- `cloudflare/` - production Worker, Durable Object and model adapters
+- `scripts/` - fixture checks and opt-in live verification
+- Project documentation is in the repository root.
 
 ## Testing
-- `pytest` for the verbatim check and storyboard schema
-- Everything else: manual run of the core flow each evening
+- Run the Worker fixture suites, Python `unittest` suite, Playwright tests and PDF check through the commands in the README and CI workflow.
+- Live provider checks are opt-in because they consume credits.

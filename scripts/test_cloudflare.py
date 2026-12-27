@@ -1,14 +1,18 @@
-"""Exercise the deployed Kissa API with a synthetic memory and clean it up.
+"""Exercise Kissa with a synthetic memory and clean it up.
 
 Pass --live to test the actual Sarvam and Workers AI providers. This uses
 one short audio clip, one personalized question and voice, one storyboard,
-one illustration and one Hindi translation.
+the storyboard illustrations and one Hindi translation. For offline testing,
+use a local Worker without provider credentials. Protected deployments also
+require a fresh KISSA_TURNSTILE_TOKEN from the normal story creation challenge.
 """
 import argparse
 import io
+import os
 import uuid
 import wave
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 
@@ -36,6 +40,10 @@ def smoke_wav(path: Path | None) -> bytes:
 
 
 def run(url: str, live: bool, source: Path | None) -> None:
+    if not live and urlparse(url).hostname not in {"127.0.0.1", "localhost", "::1"}:
+        raise ValueError("Use a local Worker without provider credentials for an offline smoke test.")
+    if live and source is None:
+        raise ValueError("Live verification needs a synthetic WAV speech file (--audio).")
     with httpx.Client(base_url=url, timeout=90) as owner, httpx.Client(base_url=url, timeout=90) as reader:
         def call(method, path, **kwargs):
             if method not in ("GET", "HEAD"):
@@ -53,13 +61,20 @@ def run(url: str, live: bool, source: Path | None) -> None:
 
         assert owner.get("/").status_code == 200
         assert call("GET", "/api/health")["status"] == "ready"
-        story = call("POST", "/api/stories", json={"language": "en", "consent": True, "template_id": "trip"})
+        config = call("GET", "/api/config")
+        story_input = {"language": "en", "consent": True, "template_id": "trip"}
+        if config["turnstile_required"]:
+            token = os.getenv("KISSA_TURNSTILE_TOKEN")
+            if not token:
+                raise ValueError("This deployment requires a fresh KISSA_TURNSTILE_TOKEN from its story creation challenge.")
+            story_input["turnstile_token"] = token
+        audio = smoke_wav(source)
+        story = call("POST", "/api/stories", json=story_input)
         base = "/api/stories/" + story["id"]
         clip = str(uuid.uuid4())
         recording = str(uuid.uuid4())
         upload = base + "/clips/" + clip
         params = {"position": 0, "recording_id": recording}
-        audio = smoke_wav(source)
         try:
             call("PUT", upload, params=params, content=audio)
             call("PUT", upload, params=params, content=audio)
