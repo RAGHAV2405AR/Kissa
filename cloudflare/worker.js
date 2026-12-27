@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { labsRoute, labsVoiceOrigin } from './labs.js';
 import { Models, ProviderError, languages, imageMime } from './models.js';
 import { BOOK_FORMAT, MAX_PANELS, bookDetails } from './comic.js';
 
@@ -448,6 +449,19 @@ export class MemoryStore extends DurableObject {
       let session=await this.resolveSession(request,method==='GET'&&parts.length===2&&['session','stories'].includes(parts[1]));
       if(mutation&&(!session||request.headers.get('X-Kissa-CSRF')!==await csrfFor(session.token)))fail(403,'Security session or CSRF token invalid.');
       if(parts[1]==='session')return await this.manageSession(session,parts,request);
+      if(parts[1]==='labs'){
+        const action=parts[2]==='orgs'&&parts.length===9&&parts[8]==='url'?'voice':parts.length===3?parts[2]:null;
+        const valid=session&&await this.sessionActive(session);
+        const csrf=valid&&request.headers.get('X-Kissa-CSRF')===await csrfFor(session.token);
+        return await labsRoute({request,action,env:this.env,owner:valid?session.owner:null,store:this.store,readBounded,csrf,ok,fail,
+          limit:async kind=>{
+            if(kind==='poll')return this.rateLimit(request,'labs-poll',20,60000,session.owner);
+            await this.rateLimit(request,'labs-'+kind,4,86400000,session.owner);
+            await this.rateLimit(request,'labs-'+kind,8,86400000);
+            await this.rateLimit(request,'labs-global-'+kind,20,86400000,'global');
+          }});
+      }
+
       if(parts[1]!=='stories')fail(404,'Not found.');
       if(!session&&parts.length===2&&method==='GET')session=await this.issueSession(request);
       if(!session)fail(404,'Story not found.');
@@ -976,7 +990,8 @@ export default {
       h.set('Referrer-Policy','no-referrer');
       h.set('X-Frame-Options','DENY');
       h.set('X-Content-Type-Options','nosniff');
-      h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+      const voiceOrigin=path==='/labs'?labsVoiceOrigin(env):undefined;
+      h.set('Content-Security-Policy',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'".replace("connect-src 'self' https://challenges.cloudflare.com", "connect-src 'self' https://challenges.cloudflare.com"+(voiceOrigin?' '+voiceOrigin:'')));
       return new Response(response.body,{status:response.status,headers:h});
     }
     const id=env.MEMORIES.idFromName('kissa-public-memories');

@@ -20,3 +20,7 @@ Full upstream license: see AI-COMIC-FACTORY-LICENSE.md.
 Mukta Regular is distributed under the SIL Open Font License 1.1. The bundled
 font and its license are in `frontend/public/fonts/`. The MIT license applies
 to Kissa's original code; third-party components retain their respective licenses.
+
+## Sarvam Voice Agents Web SDK
+
+`frontend/src/vendor/sarvam-voice/browser.mjs` bundles the browser entry point of `@sarvam/voice-agents-sdk` 0.0.42 under the MIT license. Its license is included alongside the bundle. The browser build uses native WebSocket and excludes the SDK's optional Node audio packages. The bundle can be reproduced with esbuild using `dist/browser.js` as the entry point and `--bundle --platform=browser --target=es2022 --format=esm --minify --legal-comments=eof`.
