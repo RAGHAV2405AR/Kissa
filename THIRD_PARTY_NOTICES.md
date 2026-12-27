@@ -14,3 +14,9 @@ to page layout. The upstream application and its public Hugging Face Space
 remain separate from the deployed Kissa runtime. The private Space renderer runs the original SDXL base model using the upstream 30-step, guidance-9 settings and adds consented reference conditioning. The public Space is not a public inference API. The prior FLUX custom renderer remains available only as an explicitly selected configuration.
 
 Full upstream license: see AI-COMIC-FACTORY-LICENSE.md.
+
+## Mukta typeface
+
+Mukta Regular is distributed under the SIL Open Font License 1.1. The bundled
+font and its license are in `frontend/public/fonts/`. The MIT license applies
+to Kissa's original code; third-party components retain their respective licenses.

@@ -20,11 +20,11 @@ export async function renderFactory(env,prompt,dimensions,references,fetcher=fet
   const payload={data:[prompt,dimensions.width,dimensions.height,references.map(ref=>base64(ref.buffer)),seed,env.COMIC_FACTORY_RENDER_KEY]};
   const endpoint=origin.origin+'/gradio_api/call/render';
   const signal=AbortSignal.timeout(180000);
-  const queued=await fetcher(endpoint,{method:'POST',headers,body:JSON.stringify(payload),signal});
+  const queued=await fetcher(endpoint,{method:'POST',headers,body:JSON.stringify(payload),signal,redirect:'error'});
   if(!queued.ok){const error=new Error('Comic Factory queue unavailable.');if([400,401,403,404,422,429].includes(queued.status))error.rejectedStatus=queued.status;throw error;}
   const {event_id}=await queued.json();
   if(typeof event_id!=='string'||!/^[-a-zA-Z0-9]+$/.test(event_id))throw new Error('Invalid generation job.');
-  const result=await fetcher(endpoint+'/'+event_id,{headers,signal});
+  const result=await fetcher(endpoint+'/'+event_id,{headers,signal,redirect:'error'});
   if(!result.ok)throw new Error('Comic Factory generation unavailable.');
   const stream=await result.text();
   for(const block of stream.split(/\r?\n\r?\n/)){
@@ -42,8 +42,8 @@ export const PUBLIC_SDXL_ORIGIN='https://hysts-sdxl.hf.space';
 
 export async function renderPublicFactory(env,prompts,dimensions,fetcher=fetch){
   const {prompt,prompt2}=typeof prompts==='string'?{prompt:prompts,prompt2:prompts}:prompts;
-  if(!env.COMIC_FACTORY_HF_TOKEN)throw new Error('SDXL is not configured.');
-  const headers={'Authorization':'Bearer '+env.COMIC_FACTORY_HF_TOKEN,'Content-Type':'application/json'};
+  if(!env.COMIC_FACTORY_PUBLIC_HF_TOKEN||env.COMIC_FACTORY_PUBLIC_HF_TOKEN===env.COMIC_FACTORY_HF_TOKEN)throw new Error('Dedicated public SDXL token is not configured.');
+  const headers={'Authorization':'Bearer '+env.COMIC_FACTORY_PUBLIC_HF_TOKEN,'Content-Type':'application/json'};
   const seed=Number.isInteger(prompts.seed)?prompts.seed:crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff;
   const payload={
     prompt,negative_prompt:'speech bubble, caption, subtitle, text, watermark, orange color cast, distorted anatomy',
@@ -52,11 +52,11 @@ export async function renderPublicFactory(env,prompts,dimensions,fetcher=fetch){
     num_inference_steps_base:30,num_inference_steps_refiner:25,apply_refiner:false,
   };
   const signal=AbortSignal.timeout(180000),base=PUBLIC_SDXL_ORIGIN+'/gradio_api/call';
-  const queued=await fetcher(base+'/v2/predict',{method:'POST',headers,body:JSON.stringify(payload),signal});
+  const queued=await fetcher(base+'/v2/predict',{method:'POST',headers,body:JSON.stringify(payload),signal,redirect:'error'});
   if(!queued.ok){const error=new Error('SDXL queue unavailable.');if([400,401,403,404,422,429].includes(queued.status))error.rejectedStatus=queued.status;throw error;}
   const {event_id}=await queued.json();
   if(typeof event_id!=='string'||!/^[-a-zA-Z0-9]+$/.test(event_id))throw new Error('Invalid SDXL job.');
-  const result=await fetcher(base+'/predict/'+event_id,{headers,signal});
+  const result=await fetcher(base+'/predict/'+event_id,{headers,signal,redirect:'error'});
   if(!result.ok)throw new Error('SDXL generation unavailable.');
   const stream=await result.text();
   for(const block of stream.split(/\r?\n\r?\n/)){

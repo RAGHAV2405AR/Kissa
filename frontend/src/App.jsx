@@ -2,7 +2,7 @@ import Turnstile from './pages/Turnstile';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import { templates } from './templates';
-import { request } from './api';
+import { request, messageFor } from './api';
 import { pendingFor, removePending } from './lib/audio/pending';
 import Record from './pages/Record.jsx';
 import ComicStudio from './pages/ComicStudio.jsx';
@@ -26,7 +26,7 @@ function Home({ text, lang }) {
         <h1>{english ? <>Good times.<br/>Great stories.</> : text.headline}</h1>
         <p>{text.subtitle}</p>
       </div>
-      <img className="hero-illustration" src="/kissa-hero.png" alt="Friends and family sharing stories, connected by an illustrated comic book"/>
+      <img className="hero-illustration" src="/kissa-hero.webp" alt="Friends and family sharing stories, connected by an illustrated comic book"/>
       <a className="scroll-link" href="#how-it-works">{english ? 'Discover how it works' : 'जानें कैसे काम करता है'} <span aria-hidden="true">↓</span></a>
     </section>
     <section className="how-section" id="how-it-works">
@@ -87,7 +87,7 @@ function Start({ text, lang }) {
   const [config,setConfig]=useState(null);
   const [challenge,setChallenge]=useState('');
   const [attempt,setAttempt]=useState(0);
-  useEffect(()=>{let active=true;request('/config').then(value=>{if(active)setConfig(value);}).catch(()=>{if(active)setError('Could not load security verification. Refresh and retry.');});return()=>{active=false;};},[]);
+  useEffect(()=>{let active=true;request('/config').then(value=>{if(active)setConfig(value);}).catch(()=>{if(active)setError(messageFor('Could not load security verification. Refresh and retry.',lang));});return()=>{active=false;};},[]);
   const navigate = useNavigate();
   async function submit(event) {
     event.preventDefault();
@@ -95,7 +95,7 @@ function Start({ text, lang }) {
     try {
       const story = await request('/stories', { method:'POST', body:JSON.stringify({ template_id:template?.id ?? null, language:lang, consent:agreed, turnstile_token:challenge }) });
       navigate('/record/' + story.id);
-    } catch(failure) { setError(failure.message||text.error); setPending(false);setChallenge('');setAttempt(value=>value+1); }
+    } catch(failure) { setError(messageFor(failure,lang)); setPending(false);setChallenge('');setAttempt(value=>value+1); }
   }
   return <main className="inner"><Link className="back" to="/">← Kissa</Link>
     <h1>{template ? template[lang] : text.start}</h1>
@@ -103,11 +103,43 @@ function Start({ text, lang }) {
     <form className="panel" onSubmit={submit}>
       <h2>{text.consent}</h2><p>{text.consentText}</p>
       <label className="checkbox"><input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)}/>{text.agree}</label>
-      {config?.turnstile_required&&config.turnstile_site_key&&<Turnstile siteKey={config.turnstile_site_key} attempt={attempt} onToken={setChallenge} onError={setError}/>}
+      {config?.turnstile_required&&config.turnstile_site_key&&<Turnstile siteKey={config.turnstile_site_key} attempt={attempt} onToken={setChallenge} onError={setError} lang={lang}/>}
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={!agreed || pending || !config || config.turnstile_required&&!challenge}>{pending ? '…' : text.continue}</button>
     </form>
   </main>;
+}
+
+function CollectionSecurity({english,onRecovered}) {
+  const [code,setCode]=useState('');
+  const [input,setInput]=useState('');
+  const [status,setStatus]=useState('');
+  const [busy,setBusy]=useState(false);
+  const t=(en,hi)=>english?en:hi;
+  async function action(name) {
+    if(name==='recover'&&!window.confirm(t('Restore this collection and replace the current device session? Save a recovery code for your current collection first if you need it.','यह संग्रह वापस पाएँ और वर्तमान डिवाइस सत्र बदलें? आवश्यकता हो तो वर्तमान संग्रह का रिकवरी कोड पहले सुरक्षित रखें।')))return;
+    if(name==='revoke'&&!window.confirm(t('Disconnect all other devices?','अन्य सभी डिवाइस हटाएँ?')))return;
+    if(name==='recovery'&&!window.confirm(t('Create a new recovery code? Any previous code will stop working.','नया रिकवरी कोड बनाएँ? पुराना कोड काम नहीं करेगा।')))return;
+    setBusy(true);setStatus('');setCode('');
+    try {
+      const result=await request('/session/'+name,{method:'POST',...(name==='recover'?{body:JSON.stringify({code:input.trim().toLowerCase()})}:{})});
+      if(result.recovery_code)setCode(result.recovery_code);
+      setInput('');
+      setStatus(name==='revoke'?t('Other sessions disconnected.','अन्य सत्र हटा दिए गए।'):t('Save your new recovery code somewhere private.','अपना नया रिकवरी कोड सुरक्षित रखें।'));
+      if(name==='recover')onRecovered();
+    }catch(error){setStatus(messageFor(error,english?'en':'hi'));}
+    finally{setBusy(false);}
+  }
+  return <details className="memory-drafts"><summary>{t('Collection access and recovery','संग्रह की सुरक्षा और रिकवरी')}</summary>
+    <div className="panel">
+      <p>{t('A private recovery code lets you restore these memories on another device. Keep it somewhere safe.','निजी रिकवरी कोड से दूसरे डिवाइस पर अपनी यादें वापस पा सकते हैं। इसे सुरक्षित रखें।')}</p>
+      <button className="secondary-action" disabled={busy} onClick={()=>action('recovery')}>{t('Create recovery code','रिकवरी कोड बनाएँ')}</button>
+      {code&&<><label>{t('Recovery code','रिकवरी कोड')}<input readOnly value={code}/></label><button className="secondary-action" onClick={()=>navigator.clipboard.writeText(code)}>{t('Copy code','कोड कॉपी करें')}</button></>}
+      <form onSubmit={event=>{event.preventDefault();action('recover');}}><label>{t('Restore an existing collection','पुराना संग्रह वापस पाएँ')}<input value={input} onChange={event=>setInput(event.target.value)} autoComplete="off" spellCheck={false}/></label><button className="secondary-action" disabled={busy||!input.trim()}>{t('Restore memories','यादें वापस पाएँ')}</button></form>
+      <button className="secondary-action" disabled={busy} onClick={()=>action('revoke')}>{t('Disconnect other devices','अन्य डिवाइस हटाएँ')}</button>
+      {status&&<p role="status">{status}</p>}
+    </div>
+  </details>;
 }
 
 function Memories({ text, lang }) {
@@ -153,6 +185,7 @@ function Memories({ text, lang }) {
 
   return <main className="inner memory-library"><h1>{text.memories}</h1>
     {deleteError && <p role="alert">{deleteError}</p>}
+    <CollectionSecurity english={english} onRecovered={()=>{setStories(null);setError(false);setAttempt(value=>value+1);}}/>
     {params.get('created') === '1' && <p className="notice" role="status">{text.saved}</p>}
     {error ? <><p role="alert">{text.error}</p><button className="primary" onClick={() => { setError(false); setAttempt(attempt + 1); }}>{text.retry}</button></> : stories === null ? <p role="status">{text.loading}</p> : <>
       {comics.length ? <div className="comic-library-grid">

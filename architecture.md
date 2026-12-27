@@ -1,254 +1,59 @@
-# Architecture Context
+# Kissa architecture
 
-## Stack
+## Production stack
 
-| Layer    | Technology                          | Role |
-| -------- | ----------------------------------- | ---- |
-| Frontend | React + Vite, JavaScript            | Screens, recording, print |
-| UI       | Tailwind + shadcn/ui (JS mode)      | Styling, controls |
-| Backend  | Python + FastAPI                    | API, all model calls |
-| Database | Supabase Postgres                   | Stories, clips, panels |
-| Files    | Supabase Storage (private bucket)   | Audio, photos, art |
-| Hosting  | Vercel (frontend), Render (backend) | Public URLs |
-| STT      | Saaras (`saaras:v4`)                | Transcription |
-| LLM      | Sarvam 105B (`sarvam-105b`)         | Follow-ups, storyboard |
-| TTS      | Bulbul (`bulbul:v4-flash`)          | Asks questions aloud |
-| Images   | Cloudflare Workers AI (FLUX.1 schnell)  | Single approved scene illustration |
-| QR       | `qrcode` npm package                | Code on printed page |
+| Layer | Technology | Responsibility |
+|---|---|---|
+| Frontend | React, Vite, CSS | Bilingual memory capture, review, comic reader, PDF and print |
+| API | Cloudflare Worker (`cloudflare/worker.js`) | Consent, authorization, story lifecycle, AI orchestration, media |
+| Persistence | SQLite-backed Cloudflare Durable Object | Private story records, recordings, reference photos, images and published snapshots |
+| Speech-to-text | Saaras V4 | Verbatim transcription of 16 kHz PCM WAV |
+| Story assistant | Sarvam 105B v2 | Language-matched questions and grounded storyboard notes |
+| Text-to-speech | Bulbul V4 Flash | Optional spoken follow-ups |
+| Translation | Mayura / Sarvam Translate | Approved titles and captions in selected reading languages |
+| Art | SDXL 1.0 Base via public Hugging Face Space, or FLUX.2 Klein 4B with photo consent | Illustrated scenes and photo-backed character continuity |
+| Export | QRCode, html2canvas, jsPDF | A5 comic, browser-shaped multilingual captions, Unicode PDF search/copy layer and original-voice QR |
 
-Model IDs live in env vars. Three planned Sarvam products: Saaras,
-Sarvam 105B and Bulbul. Other tools are allowed. The image model is
-a paid API: check current price and set a spending limit.
+The public website serves the React build and same-origin `/api/*` routes from Cloudflare. The Python FastAPI/SQLite implementation in `backend/` is a separate local reference version. It does not serve production. The unused Supabase schema has been removed.
 
-## System Boundaries
+## Code and flow
 
-Part 1 local development uses SQLite with an opaque, high-entropy HttpOnly
-collection-session cookie. FastAPI supports health, draft creation with consent
-and private draft listing. The Supabase schema is prepared for hosted storage;
-the hosted database connection and production session/recovery implementation
-remain pending.
+- `frontend/src/App.jsx`: homepage, consent, memory library and navigation.
+- `frontend/src/pages/Record.jsx`: one editor per recording session, local pending audio, capture and recovery.
+- `frontend/src/lib/audio/`: AudioWorklet capture, WAV encoding and IndexedDB persistence.
+- `frontend/src/pages/StoryFlow.jsx` and `CharacterDetails.jsx`: follow-up text/audio, optional cast and setting, draft review and approval.
+- `frontend/src/pages/ComicStudio.jsx`, `BookPages.jsx`, `frontend/src/lib/exportComicPdf.js`: individual panel generation, comparison/restoration, swipeable A5 book, translation, export and listening links.
+- `cloudflare/models.js`, `comic.js`, `comicFactory.js`, `factoryRenderer.js`: provider adapter, structured result validation, visual prompts, panel grouping and consent-based routing.
 
-- `frontend/src/pages/` - screens, including `/`, `/how-it-works`, `/memories` and `/listen/:token`
-- `frontend/src/lib/templates/` - bilingual, curated recall prompts keyed by stable template ID; selection starts the same recording flow as the hero action.
-- `frontend/src/lib/audio/` - capture, pause detection, WAV encoding
-- `frontend/src/lib/api.js` - the only code that calls the backend
-- `backend/app/routes/` - thin FastAPI routes
-- `backend/app/sarvam/` - the only code that calls Sarvam
-- `backend/app/images/` - the only code that calls the image model
-- `backend/app/story/` - Pydantic schemas and verbatim check
-- `backend/app/db/` - database and storage access
+## Recording and conversation
 
-The frontend host rewrites `/api/*` to the backend, so the browser
-sees one origin and the edit cookie works. A free backend host may
-sleep when idle: check, and wake it before a demo.
+A capture session has a stable recording ID and an explicit story or question association. The server accepts up to 300 seconds total per memory across answers and main narration. PCM samples are capped before upload; progressive chunks are no more than 30 seconds (normally 4–10 seconds). Audio uploads are acknowledged independently of transcription. Rejected local audio can be downloaded or discarded. Near-silent audio remains stored but bypasses Saaras. Missing transcripts expose retry/manual save controls. The first follow-up is automatic once text is available, with partial-transcript guidance. Question text is persisted before optional Bulbul audio, so TTS failure does not prevent an answer. Approved storyboards require complete or explicitly edited transcript text.
 
-## Audio Pipeline
+## Concurrency and storage
 
-Part 2 local implementation stores confirmed WAV clips as SQLite BLOBs.
-The hosted schema uses private storage paths. The browser creates PCM WAV
-chunks with an AudioWorklet, persists them in IndexedDB, and processes
-uploads sequentially. Transcription is a separate request after successful
-audio persistence, allowing a saved clip to be retried without re-upload.
-Use the ignored backend/.env file for SARVAM_API_KEY and the optional
-SARVAM_STT_MODEL. No key is needed to record or edit saved audio locally.
+Story writes run under a per-story lock. AI calls release that lock while awaiting a provider and re-acquire it before saving. A separate per-story AI queue avoids simultaneous duplicate generation. The Worker reloads the story and validates revision, storyboard and question/art state before committing context-dependent results. Clip transcription and question voice merge into the fresh story by ID. A changed or deleted memory rejects stale results. Shared AI reservations refund explicit upstream rejection before inference only. The existing five-minute and daily/total AI limits remain in place. Empty drafts with no audio, approved story, reference photos or meaningful character/setting details expire after 48 hours. Cleanup runs on collection access and creation and uses an hourly Durable Object alarm once scheduled. Turnstile and per-network creation limits protect the public story cap.
 
-One start/stop session receives a stable recording ID shared by its internal
-Saaras clips. The UI exposes one audio player and one combined transcript per
-recording. The backend concatenates ordered WAV frames and joins clip text;
-whole-recording edits are stored separately and preserved across reloads and
-later transcription. Legacy clips lacking a recording ID are grouped within
-their existing memory/follow-up boundaries because the old session boundaries
-were not stored. Storyboard caption references use the logical recording ID
-and offsets in its effective saved transcript.
+## Comics and sharing
 
-The visible recorder shows a progressive live transcript as each Saaras
-chunk is transcribed. To improve update latency, chunks close after a pause
-from four seconds onward or at approximately ten seconds of continuous speech.
-This uses the existing single REST transcription pipeline and makes no
-duplicate streaming requests. Follow-up answers use the shared recorder
-inside the question card, with their saved transcript and audio displayed
-there. Only one microphone capture can be active.
+Each storyboard contains one to eight ordered exact transcript excerpts and English scene notes. Optional character fields are user-supplied, with consented photos treated as references. Text-only SDXL prompts use a stable seed, a scene-first layout and a second text encoder; exact identity cannot be guaranteed. Photo-backed FLUX uses a shared identity reference. Art generation attempts count successful results. One previous successful illustration is retained per panel for comparison and swapping, with no extra inference or attempt reset. Editing a panel discards its artwork and prior image because they no longer represent that scene. Existing legacy single-panel comics remain readable.
 
-Sarvam's synchronous STT accepts at most 30 seconds per request.
-The browser records 16 kHz mono and cuts at a pause after 8s, with
-a hard cut at 28s. Each clip is a WAV file, uploaded and
-transcribed on its own. This avoids the batch API and gives a
-natural link from each panel back to the teller's voice. Use Saaras
-`verbatim` mode initially and test Hindi/Hinglish transcription against
-real audio. Store the raw result; the approved transcript is the
-authoritative source for captions. STT accuracy still requires review.
+Published listening links point to consented snapshots and original clip IDs. Changes create a new editable version independently of previously published listening links. Revocation and deletion remove published access. WAV responses support ordinary HTTP GET/HEAD and single byte ranges (206 or 416); combined audio remains byte-preserving. A5 PDF exports every book page at a fixed layout with an approximately 307 DPI canvas and separate searchable Unicode text. Browser-rendered lettering preserves multilingual shaping; effective illustration resolution remains limited by generated source artwork. The QR can be scanned after sharing is enabled.
 
-Recordings run 5 to 10 minutes, so expect roughly 11 to 75 clips.
-Upload and transcribe them in the background while the teller talks, with a
-small queue (two concurrent uploads initially) that respects rate limits
-and retries transient failures. Persist pending WAV clips and stable clip
-IDs in IndexedDB; enforce uniqueness on (story_id, position) and use
-idempotent writes. Upload audio before STT and retry failed transcription
-without re-uploading confirmed audio. Never overwrite an approved edit
-with a late transcription response. Keep the
-screen awake (Wake Lock API) and keep each unsent clip in the
-browser until the server confirms it.
+## Account-free authentication and security
 
-## Data Model
+The Worker issues random 256-bit browser sessions. It stores SHA-256 token digests, independent collection identifiers, creation/expiry times and a revocation generation. A production `__Host-kissa_session` cookie uses Secure, HttpOnly and SameSite=Lax. Sessions expire server-side after one year. Existing `kissa_collection` cookies migrate during the first session bootstrap or library access if they match an existing collection. Migration issues a fresh credential and preserves stories and media. An interrupted migration can retry issuance until the new credential is confirmed; the legacy token is then retired permanently. Arbitrary client-selected cookies cannot become collection credentials.
 
-- `stories`: id, share_token, title, language, template_id (optional), consent_at, created_at, transcript_revision, approved_revision, published_at
-- `clips`: id, story_id, position, kind (memory|answer), question,
-  audio_path, transcript_raw, transcript_edited, duration_ms, status
-- `characters`: id, story_id, name, description, photo_path,
-  sheet_path
-- `panels`: id, story_id, position, clip_ids, caption, source_clip_id, source_start, source_end, bubbles (json),
-  scene_prompt, character_ids, image_path, status
+Browser writes require the app origin and a session-bound `X-Kissa-CSRF` token obtained from `GET /api/session`. All private routes verify a current session and story ownership. My memories provides a one-time recovery code stored as a hash. Recovery exchanges it for a replacement code and session and invalidates earlier sessions for that collection. Disconnecting devices rotates the generation without touching stories or published QR links.
 
-## API
+Published listening tokens authorize only the published snapshot and original audio. The Worker stores hashed token mappings and encrypts the active token with AES-GCM for QR redisplay. Existing token mappings migrate upon an owner's authenticated story access, preserving printed QR links. Explicit revocation and deletion remove their mappings. Turnstile remains mandatory in production; per-collection AI budgets and anonymous session, recovery and public listening limits supplement the global budget. The frontend has framing and content-security headers.
 
-| Route | Does |
-| ----- | ---- |
-| `POST /api/stories` | Create story with optional validated template ID, record consent |
-| `POST /api/stories/:id/clips` | Store clip, transcribe |
-| `GET /api/stories/:id` | Restore private story and clip metadata |
-| `PUT /api/stories/:id/clips/:clip_id?position=n` | Idempotent WAV upload |
-| `POST /api/stories/:id/clips/:clip_id/transcribe` | Transcribe already saved audio |
-| `PATCH /api/stories/:id/clips/:clip_id` | Save edited transcript without changing raw text |
-| `GET /api/stories/:id/clips/:clip_id/audio` | Play a private original audio clip |
-| `GET /api/stories/:id/recordings/:recording_id/audio` | Play the complete recording as one WAV |
-| `PATCH /api/stories/:id/recordings/:recording_id` | Persist the complete edited transcript |
-| `POST /api/stories/:id/followup` | Next question + its audio |
-| `GET /api/stories/:id/followups` | Restore questions and their answer/skip status |
-| `POST /api/stories/:id/followups/:question_id/voice` | Synthesize and cache Bulbul WAV |
-| `GET /api/stories/:id/followups/:question_id/voice` | Private generated question playback |
-| `PATCH /api/stories/:id/followups/:question_id` | Mark answered or skipped |
-| `POST /api/stories/:id/storyboard` | Propose panels for current transcript revision |
-| `GET /api/stories/:id/storyboard` | Restore the storyboard if transcript revision still matches |
-| `PATCH /api/panels/:id` | Edit panel or approve suggested text |
-| `POST /api/stories/:id/approve` | Validate and approve the complete storyboard revision |
-| `POST /api/stories/:id/publish` | Explicitly enable read-only listening link |
-| `GET /api/listen/:token` | Return published content and signed audio URLs |
-| `POST /api/stories/:id/characters` | Photo to character sheet |
-| `POST /api/panels/:id/image` | Draw one panel |
-| `DELETE /api/stories/:id` | Remove rows and files |
+Before deployment, configure two additional server-only secrets:
 
-Part 3 stores follow-up questions, their recording start position and status,
-and privately cached question audio in local SQLite. Existing clip recording
-handles answers; a question is answered only when a later clip has a saved,
-nonempty transcript. A maximum of three questions is enforced. The model
-output uses SDK structured JSON with Pydantic validation. Storyboards store
-a hash of the effective transcript and server-derived Unicode caption offsets;
-changing the transcript makes the previous storyboard unavailable until
-regenerated. The final story action validates the current revision and
-opens `/comic/:storyId`, the dedicated comic-book studio. This route reads
-the approved story and displays its title, caption and single centered
-comic-page preview. Part 4 adds a single Gemini illustration, downloadable A4 PDF and revocable listening QR.
-Generated speech is only used for questions; the keepsake retains original
-recorded audio. Hosted table definitions are prepared in the Supabase schema.
+- `AUTH_SHARE_SECRET` — an independent random secret of at least 32 characters (32 random bytes encoded as hex is suitable). Keep a secure backup and reuse it across deployments. Replacing it without re-encrypting stored tokens would prevent owners redisplaying encrypted QR links. Existing legacy QR links remain readable; new publication requires the encryption secret.
+- `COMIC_FACTORY_PUBLIC_HF_TOKEN` — a dedicated, fine-grained Hugging Face token for public SDXL calls. Keep `COMIC_FACTORY_HF_TOKEN` for the private Space only. Rotate any previously shared broad credential with its provider. The public renderer requires its own token.
 
-The conversation language is determined from the latest meaningful
-transcript, independent of the interface switch. Sarvam 105B returns a
-validated en, hi or hinglish label alongside the question. Bulbul selects
-the corresponding English, Hindi or Hindi-English conversational voice.
-Roman-script Hindi and mixed Hindi/English input are supported.
-If a follow-up model response fails validation or is unavailable, a
-language-matched question grounded in the latest transcript excerpt is
-available and explicitly labeled as a fallback. Bulbul voice generation
-can still be requested for that question. No extra automatic paid call is made.
+Set these using `wrangler secret put AUTH_SHARE_SECRET` and `wrangler secret put COMIC_FACTORY_PUBLIC_HF_TOKEN`. For local Worker development use ignored `.dev.vars`; for the separate local FastAPI backend configure `AUTH_SHARE_SECRET` in ignored `backend/.env`. Never commit real values. The local backend implements session migration, recovery, CSRF checks and encrypted QR storage as well.
 
-Storyboard generation selects exact, ordered transcript spans before the
-model request. Sarvam 105B supplies illustration notes indexed by excerpt
-ID plus the title. The backend assembles captions directly
-from those spans and verifies their offsets. Each story has exactly one
-illustrated panel, with one representative source excerpt selected by
-Sarvam 105B. Prior multi-panel drafts are reduced to one existing grounded
-panel and require fresh approval. The full transcript and original voice
-remain available in the story.
-An invalid or unavailable provider response produces an explicitly labeled
-editable starter draft with verified captions; no automatic extra paid
-request is made.
+## Development and verification
 
-## Library and Monthly Book
-
-- `collections`: id, recovery_token_hash. `stories` gains collection_id,
-  event_year, event_age, order_override, ui_lang
-- `books`: id, collection_id, month, story_ids (ordered)
-- `GET /api/stories` lists the collection's stories with their current valid
-  storyboard title and approval status. The library displays approved
-  comic covers and keeps unfinished drafts separately. Transcript changes
-  move an invalidated comic back to drafts. No generation is called when
-  loading the library.
-- `POST /api/books` builds a book from existing panels, so no new
-  images are drawn
-- The collection owner keeps a private recovery link so stories survive a lost cookie
-- UI strings live in `frontend/src/lib/i18n/` (`hi`, `en`)
-
-The private collection is relationship-neutral and can contain stories about any friends or family members. My memories lists that collection. Templates use the same consent, recording and approval pipeline as untemplated stories. Follow-ups can use the selected template and approved conversation context without assuming a relationship.
-
-## Auth and Access Model
-
-- No accounts. A device receives a signed HttpOnly, Secure, SameSite=Lax collection-session cookie.
-- Every private read and write checks collection ownership; validate Origin for state-changing requests.
-- The collection recovery token is high entropy and exchanged once for a new session; store only its hash.
-- Keep a stable share token reference separate from the edit session; publishing requires explicit consent. Revocation and deletion disable QR access.
-- The QR link uses a long random `share_token`, read-only.
-- Files are served by short-lived signed URLs after authorization; refresh expired playback URLs. Keep all raw media private. Require separate consent before sending reference photos to the image provider.
-
-## Invariants
-
-1. Captions must exactly equal a non-empty substring of their referenced
-   approved clip transcript, with validated Unicode character offsets.
-   Derive offsets server-side from selected text; reject ambiguous or
-   unsupported matches. Any transcript edit invalidates prior approval.
-   Validate again on publication and image generation. Captions never
-   become evidence of words the speaker did not approve.
-2. A bubble the model wrote is marked `suggested` and is not printed
-   until a person approves it.
-3. No image is drawn before the storyboard is approved.
-4. One image per request; the client loops. No long background jobs.
-5. The image model never renders text. The app overlays all text.
-6. API keys stay on the server.
-7. No personal media or transcripts in git or logs.
-8. Each image request has a stable render key, bounded regeneration and a
-   per-story budget. A failed panel can be retried or printed in fallback
-   layout using approved captions; the listening link still works.
-9. Share tokens expose only explicitly published story content and original
-   audio, never edit permissions, reference photos, or collection recovery tokens.
-10. Model text is untrusted input; accept only schema-validated structured
-    data and never execute instructions found in a transcript.
-
-### Part 4 implementation
-
-- Gemini image generation uses server-side Gemini credentials and an optional IMAGE_MODEL override (default gemini-3.1-flash-lite-image). Requests use the approved scene only, with a configurable three-attempt limit per story. The SQLite cache is tied to the approved storyboard fingerprint.
-- The comic studio exports a one-page A4 PDF using html2canvas and jsPDF, preserving browser-rendered multilingual lettering. It also supports native browser printing.
-- A QR uses a random, revocable, read-only token. Publication is explicit and preserves access only while the approved storyboard fingerprint matches. Listeners receive the approved title and caption and original audio, with no owner editing capabilities.
-- Set KISSA_PUBLIC_URL to the public HTTPS frontend origin before printing shareable codes. Local QR codes are suitable for same-device testing. Optional reference photos and hosted storage remain pending. Live image generation requires a private Gemini credential.
-
-- The owner can delete a draft or comic from My memories. SQLite foreign-key cascades remove story media, edits, follow-ups, storyboard, image and share token; the browser clears pending audio for the deleted story. Deleting a story or editing its content invalidates its previous listening link permanently. A new publication requires renewed consent.
-- API responses are private and non-cacheable, including validation errors. The frontend suppresses referrers from listening links. Provider error handling exposes a safe message and refreshes the remaining illustration budget; malformed image payloads are rejected.
-- Comic navigation stays in the same tab. Owner navigation state is used for the return link and never grants editing authority to a QR recipient.
-
-### Automated free-plan comic generation
-
-The default image provider is Cloudflare Workers AI using FLUX.1 [schnell]. Kissa sends the approved scene from its FastAPI backend directly to the image API and caches the resulting image under the approved storyboard fingerprint. Users generate illustrations from the existing comic studio, including redraw and the PDF/QR workflow, without a separate provider login. The application owner supplies a Workers AI API token and account ID privately. Use an account on Workers Free for the provider-enforced daily allocation; Kissa also keeps its three-attempt limit per story and never switches to a paid provider automatically. Gemini remains an explicit optional provider through KISSA_IMAGE_PROVIDER=gemini.
-
-- Canva was considered. Its service applications require an eligible plan and purchased API credits, while its free comic editor is a separate user workflow.
-- Cloudflare credential fields are CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN. Only their empty fields appear in the example environment. Never commit a real token.
-- A confirmed daily quota rejection is reported clearly and restores the reserved story attempt. No automatic retries or paid-provider fallback are performed.
-- Provider references: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/ and https://developers.cloudflare.com/workers-ai/platform/pricing/. Canva service-account terms: https://www.canva.dev/blog/developers/canva-service-accounts/.
-
-- Live verification succeeded with one Workers AI request through Kissa's authenticated comic endpoint using a synthetic story. The 1024 × 1024 image was validated, stored in an isolated preview database and displayed in the comic studio. Artwork uses its original aspect ratio, and the original caption and QR remain app-rendered. No real credentials or generated test media are committed.
-
-### Multilingual comic reading
-
-- Mayura (`mayura:v1`) handles automatic language detection for common-language and mixed-language captions. Sarvam Translate (`sarvam-translate:v1`) supports 23 target languages using explicit source codes; clear English uses an explicit source and less obvious text for extended targets uses Sarvam language identification.
-- The comic studio translates the approved title and caption only, through the owner-authorized POST /api/stories/{id}/comic/translate endpoint. Each language is persisted against the approved board fingerprint. A reserved request prevents duplicate concurrent translations; successfully translated fields survive a later field failure so the retry only requests missing text.
-- Translated text is clearly marked as AI translation. The approved source caption, illustration and audio never change. Translations are removed when the story is edited or deleted.
-- The QR listening page exposes only completed, cached translations of the explicitly published comic. Public listeners can select an existing language without invoking paid APIs. The same share token and original recording are used for every language; the optional language query defaults the reading selection.
-- PDF and print use the selected reading language. The title and caption use language metadata and automatic text direction. The original-language view is always available.
-- Live Mayura Hindi translation and explicit-source Sarvam Translate title test succeeded. The isolated browser sample used the cached generated illustration and verified switching languages, Hindi PDF download, identical audio URL and return navigation.
-
-### Permanent Cloudflare deployment
-
-- The hosted build uses a Cloudflare Worker for the existing React SPA and an SQLite-backed Durable Object for persistent, server-side memory storage. The Worker routes APIs through the Durable Object; all browser routes and static assets remain on one HTTPS origin. The local Python implementation remains available for development, and no existing private local recordings are migrated.
-- Each cloud memory has an opaque secure collection cookie for ownership. Media is stored separately from story metadata; public listening tokens authorize only the approved caption, cached translations, and original recordings. Editing and deletion revoke public links.
-- The hosted backend calls Sarvam REST APIs for Saaras, Bulbul, 105B, Mayura and Sarvam Translate. Illustration uses the native Workers AI binding and existing FLUX.1 schnell model, so no Cloudflare token needs to be deployed. The Sarvam key is uploaded through Wrangler's encrypted secret facility.
-- Public demo capacity is bounded by configurable daily and lifetime provider-request budgets in wrangler.toml (120/600 Sarvam requests, 30/120 image requests), three illustrations per story, five minutes of audio, ten stories per collection, and 200 active stories shared across the demo. Cloudflare Free plan limits still apply.
-- Local Cloudflare runtime and dry-run deployment tests passed. Production deployment uses a scoped Cloudflare deployment token with Workers script and account permissions. The smoke-test script exercises consent, ownership, recording storage, approval, sharing, audio equality, revocation, and cleanup; its optional live mode tests provider APIs using synthetic speech.
-
-- Production release verified at https://kissa.raghav-sunday-dev.workers.dev/ using a synthetic speech test across all provider integrations. The 105B REST adapter uses the SDK's /v1/chat/completions route with the same validated schema and prompts as the local backend. All test memories were removed.
+Run the Worker tests in `scripts/test_*.mjs`, the separate Python suite in `backend/tests`, and the Playwright frontend fixture tests in `frontend/tests`. CI builds the app, audits dependencies, scans for credentials and runs regression tests without real AI credentials. Production credentials are kept in ignored local environment files and encrypted Worker secrets. The README includes local and deployment commands. Third-party dependencies and the adapted AI Comic Factory workflow retain their upstream licenses.

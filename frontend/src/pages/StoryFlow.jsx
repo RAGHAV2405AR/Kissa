@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { request } from '../api';
+import { request, messageFor } from '../api';
 import CharacterDetails from './CharacterDetails';
 
 const copy = {
@@ -37,7 +37,7 @@ const copy = {
 };
 
 export default function StoryFlow({ storyId, lang, clips, disabled, questions, setQuestions,
-                                    renderAnswerControls, renderAnswerRecordings }) {
+                                    renderAnswerControls, renderAnswerRecordings, unsaved, onBoardDirty }) {
   const text = copy[lang];
   const navigate = useNavigate();
   const [board, setBoard] = useState(null);
@@ -45,13 +45,19 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  const [draftChanged,setDraftChanged]=useState(false);
+  const [obsoleteDraft,setObsoleteDraft]=useState(false);
+  const draftKey='kissa:storyboard:'+storyId;
+  const tr=(en,hi)=>lang==='hi'?hi:en;
+  useEffect(()=>{onBoardDirty(draftChanged);return ()=>onBoardDirty(false);},[draftChanged,onBoardDirty]);
   const [details,setDetails]=useState({characters:[],place:'',period:''});
   const [photos,setPhotos]=useState({});
   const [editingDetails,setEditingDetails]=useState(false);
   const automaticallyAsked=useRef(null);
   const [voiceError,setVoiceError]=useState('');
   const path = '/stories/' + storyId;
-  const ready = clips.some(clip => (clip.transcript_edited ?? clip.transcript_raw ?? '').trim()) &&
+  const hasText=clips.some(clip => (clip.transcript_edited ?? clip.transcript_raw ?? clip.partial_transcript ?? '').trim());
+  const ready = hasText &&
     clips.every(clip => clip.transcript_raw !== null || clip.transcript_edited !== null);
   const signature = JSON.stringify(clips.map(clip => [clip.id, clip.transcript_raw, clip.transcript_edited]));
   const pending = questions.find(question => question.status === 'pending');
@@ -62,8 +68,11 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
     Promise.all([request(path + '/followups'), request(path + '/storyboard'), request(path + '/details')])
       .then(([savedQuestions, savedBoard, profile]) => {
         if (current) {
-          setQuestions(savedQuestions); setBoard(savedBoard); setDetails(profile.details); setPhotos(profile.photos);
-          setEditing(Boolean(savedBoard && !savedBoard.approved));
+          setQuestions(savedQuestions);setDetails(profile.details);setPhotos(profile.photos);
+          let local;try{local=JSON.parse(sessionStorage.getItem(draftKey)||'null');}catch{}
+          const matches=local&&savedBoard&&local.revision===savedBoard.revision;
+          setBoard(matches?local:savedBoard);setDraftChanged(Boolean(matches));setObsoleteDraft(Boolean(local&&!matches));
+          setEditing(Boolean(matches||savedBoard&&!savedBoard.approved));
         }
       })
       .catch(() => { if (current) setError(text.unavailable); })
@@ -74,7 +83,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   async function run(action) {
     setBusy(true); setError('');
     try { await action(); }
-    catch (failure) { setError(failure.message || text.unavailable); }
+    catch (failure) { setError(messageFor(failure,lang)); }
     finally { setBusy(false); }
   }
 
@@ -94,10 +103,10 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   }
 
   useEffect(()=>{
-    if(loading||disabled||busy||!ready||questions.length||board?.approved||automaticallyAsked.current===storyId)return;
+    if(loading||disabled||busy||unsaved||!hasText||questions.length||board||automaticallyAsked.current===storyId)return;
     automaticallyAsked.current=storyId;
     ask();
-  },[loading,disabled,busy,ready,questions.length,storyId,board?.approved]);
+  },[loading,disabled,busy,unsaved,hasText,questions.length,storyId,board]);
 
   function resolve(action) {
     return run(async () => {
@@ -108,34 +117,34 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   }
 
   function updatePanel(index, field, value) {
-    setBoard(current => ({ ...current, panels: current.panels.map((panel, i) =>
+    editBoard({ ...board, panels: board.panels.map((panel, i) =>
       i !== index ? panel : {
         ...panel, [field]: value,
         ...(['clip_id', 'caption'].includes(field) ? { source_start: null, source_end: null } : {}),
-      }) }));
+      }) });
   }
 
+  function editBoard(next){setBoard(next);setDraftChanged(true);sessionStorage.setItem(draftKey,JSON.stringify(next));}
+  function clearLocalDraft(){sessionStorage.removeItem(draftKey);setDraftChanged(false);setObsoleteDraft(false);}
+  function payload(){return {revision:board.revision,title:board.title,panels:board.panels.map(({clip_id,caption,scene,source_start,source_end})=>({clip_id,caption,scene,source_start,source_end}))};}
+  function saveDraft(){return run(async()=>{setBoard(await request(path+'/storyboard',{method:'PATCH',body:JSON.stringify(payload())}));clearLocalDraft();});}
   function approve() {
     return run(async () => {
-      const payload = {
-        revision: board.revision, title: board.title,
-        panels: board.panels.map(({ clip_id, caption, scene, source_start, source_end }) =>
-          ({ clip_id, caption, scene, source_start, source_end })),
-      };
-      setBoard(await request(path + '/approve', { method: 'POST', body: JSON.stringify(payload) }));
+      setBoard(await request(path + '/approve', { method: 'POST', body: JSON.stringify(payload()) }));
+      clearLocalDraft();
       setEditing(false);
       navigate('/comic/' + storyId);
     });
   }
 
-  const locked = busy || disabled || loading;
-  const canAnswer = pending && clips.some(clip => clip.position >= pending.start_position &&
-    (clip.transcript_edited ?? clip.transcript_raw ?? '').trim());
+  const locked = busy || disabled || loading || unsaved;
+  const canAnswer = pending && clips.some(clip => (Object.hasOwn(clip,'question_id')?clip.question_id===pending.id:clip.position>=pending.start_position) &&
+    (clip.transcript_edited ?? clip.transcript_raw ?? clip.partial_transcript ?? '').trim());
 
   return <section className="story-flow">
     <h2>{text.followups}</h2>
     <div className="panel followup-panel">
-      {!ready && <p>{text.ready}</p>}
+      {!hasText && <p>{text.ready}</p>}{hasText&&!ready&&<p role="status">{tr('A transcript is incomplete. You can answer questions using the available text. Save or retry the remaining transcript before creating a storyboard.','कुछ बातचीत अधूरी है। उपलब्ध लिखित बातचीत से सवालों के जवाब दें। स्टोरीबोर्ड बनाने से पहले बाकी बातचीत सहेजें या दोबारा प्रयास करें।')}</p>}{unsaved&&<p role="status">{tr('Save your transcript changes before continuing.','आगे बढ़ने से पहले लिखित बातचीत के बदलाव सहेजें।')}</p>}
       {voiceError&&<p role="status" className="notice">{voiceError}</p>}
       {error&&!board&&<p role="alert" className="notice">{error}</p>}
       {questions.map(item => <article className="followup-question" key={item.id}>
@@ -151,24 +160,25 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
           {renderAnswerControls(item.id)}
           {renderAnswerRecordings(item.id)}
           <div className="clip-actions">
-            <button className="primary" disabled={locked || !ready || !canAnswer} onClick={() => resolve('answer')}>{text.answer}</button>
+            <button className="primary" disabled={locked || !canAnswer} onClick={() => resolve('answer')}>{text.answer}</button>
             <button className="secondary-action" disabled={locked} onClick={() => resolve('skip')}>{text.skip}</button>
           </div>
         </>}
         {item.status !== 'pending' && renderAnswerRecordings(item.id)}
       </article>)}
-      {!pending && questions.length < 3 && !board?.approved && <button className="primary" disabled={locked || !ready} onClick={ask}>{busy ? text.wait : text.ask}</button>}
+      {!pending && questions.length < 3 && !board?.approved && <button className="primary" disabled={locked || !hasText || draftChanged} onClick={ask}>{busy ? text.wait : text.ask}</button>}
     </div>
-    <h2>{text.title}</h2>
-    {(!board||editingDetails) && <CharacterDetails path={path} value={details} photos={photos} disabled={locked} onSave={setDetails} onPhotos={value=>{setPhotos(value);setBoard(null);setEditingDetails(false);}} onError={setError}/>}
-    {board && !board.approved && <button className="secondary-action" disabled={locked} onClick={()=>setEditingDetails(!editingDetails)}>{editingDetails?'Hide character details':'Edit character details'}</button>}
+    <h2>{text.title}</h2>{obsoleteDraft&&<div className="notice"><p>{tr('Your transcript changed. A previous unsaved storyboard is available for recovery.','बातचीत बदल गई है। पिछला बिना सहेजा स्टोरीबोर्ड वापस पाने के लिए उपलब्ध है।')}</p><button className="secondary-action" onClick={()=>{const url=URL.createObjectURL(new Blob([sessionStorage.getItem(draftKey)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='kissa-storyboard-draft.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}>{tr('Download previous draft','पिछला ड्राफ़्ट डाउनलोड करें')}</button><button className="secondary-action" onClick={clearLocalDraft}>{tr('Dismiss previous draft','पिछला ड्राफ़्ट हटाएँ')}</button></div>}
+    {(!board||editingDetails) && <CharacterDetails lang={lang} approved={Boolean(board?.approved)} path={path} value={details} photos={photos} disabled={locked} onSave={setDetails} onPhotos={value=>{setPhotos(value);setBoard(null);setEditingDetails(false);}} onError={setError}/>}
+    {board && <button className="secondary-action" disabled={locked} onClick={()=>setEditingDetails(!editingDetails)}>{editingDetails?tr('Hide character details','चरित्र विवरण छिपाएँ'):tr('Edit character details','चरित्र विवरण बदलें')}</button>}
     {board && editingDetails && <button className="primary" disabled={locked} onClick={()=>run(async()=>{
-      await request(path+'/details',{method:'PUT',body:JSON.stringify(details)});
+      if(board.approved&&!window.confirm(tr('Changing character details requires new artwork. Previously published listening links stay valid. Continue?','चरित्र विवरण बदलने पर नए चित्र बनाने होंगे। पुराने प्रकाशित सुनने के लिंक चलते रहेंगे। जारी रखें?')))return;
+      await request(path+'/details',{method:'PUT',body:JSON.stringify({...details,confirm_invalidate:!!board.approved})});
       setBoard(await request(path+'/storyboard',{method:'GET'}));
       setEditingDetails(false);
-    })}>Save character details</button>}
+    })}>{tr('Save character details','चरित्र विवरण सहेजें')}</button>}
     {pending && <p className="clip-note">{text.pending}</p>}
-    {!board ? <button className="primary" disabled={locked || !ready || !!pending} onClick={() => run(async () => {
+    {!board ? <button className="primary" disabled={locked || !ready || !!pending || obsoleteDraft} onClick={() => run(async () => {
       await request(path + '/details', {method:'PUT',body:JSON.stringify(details)});
       setBoard(await request(path + '/storyboard', { method: 'POST' }));
       setEditing(true);
@@ -176,7 +186,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
       <p>{text.review}</p>
       {['fallback', 'partial'].includes(board.generation_mode) && <p role="status" className="clip-note">{text.fallback}</p>}
       <div className="panel storyboard-title">
-        <label>{text.titleLabel}<input disabled={!editing || locked} value={board.title} onChange={event => setBoard({ ...board, title: event.target.value })}/></label>
+        <label>{text.titleLabel}<input disabled={!editing || locked} value={board.title} onChange={event => editBoard({ ...board, title: event.target.value })}/></label>
       </div>
       <div className="storyboard-grid">
         {board.panels.map((panel, index) => <article className="panel storyboard-panel" key={index}>
@@ -192,7 +202,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
           <label>{text.scene}<textarea rows={4} disabled={!editing || locked} value={panel.scene} onChange={event => updatePanel(index, 'scene', event.target.value)}/></label>
         </article>)}
       </div>
-      {editing ? <button className="primary" disabled={locked || !ready || !!pending || editingDetails} onClick={approve}>{busy ? text.wait : text.approve}</button>
+      {editing ? <div className="clip-actions">{!board.approved&&<button className="secondary-action" disabled={locked||!ready||!!pending||!draftChanged} onClick={saveDraft}>{tr('Save storyboard draft','स्टोरीबोर्ड ड्राफ़्ट सहेजें')}</button>}<button className="primary" disabled={locked || !ready || !!pending || editingDetails} onClick={approve}>{busy ? text.wait : text.approve}</button></div>
         : <><p className="notice" role="status">{board.approved ? text.approved : text.review}</p>
           <div className="clip-actions">
             {board.approved && <button className="primary" disabled={locked || !ready} onClick={() => navigate('/comic/' + storyId)}>{text.approve}</button>}

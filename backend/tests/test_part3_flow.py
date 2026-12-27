@@ -28,6 +28,12 @@ class PartThreeFlow(unittest.TestCase):
         main.database = Path(self.directory.name) / "test.sqlite3"
         self.client = TestClient(main.app)
         self.other = TestClient(main.app)
+        secret = patch.dict("os.environ", {"AUTH_SHARE_SECRET": "test-only-share-encryption-key-with-32-bytes"})
+        secret.start()
+        self.addCleanup(secret.stop)
+        for client in (self.client, self.other):
+            session = client.get("/api/session").json()["data"]
+            client.headers.update({"Origin": "http://testserver", "X-Kissa-CSRF": session["csrf"]})
         self.addCleanup(self.directory.cleanup)
         self.addCleanup(setattr, main, "database", self.original_database)
         self.addCleanup(self.client.close)

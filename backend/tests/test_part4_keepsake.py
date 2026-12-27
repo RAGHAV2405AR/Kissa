@@ -43,6 +43,15 @@ class PartFourFlow(unittest.TestCase):
         result = self.client.post(base + "/publish", json={"consent": True}).json()["data"]
         token = result["token"]
         self.assertEqual(self.client.post(base + "/publish", json={"consent": True}).json()["data"]["token"], token)
+        # Simulate storage written before encrypted QR tokens; migrate the existing URL.
+        with main.connection() as db:
+            db.execute("UPDATE comic_shares SET token=?,token_hash=NULL WHERE story_id=?", (token, base.rsplit("/", 1)[1]))
+        self.assertEqual(self.other.get("/api/listen/" + token).status_code, 200)
+        self.assertEqual(self.client.get(base + "/comic").json()["data"]["token"], token)
+        with main.connection() as db:
+            share = db.execute("SELECT token,token_hash FROM comic_shares WHERE story_id=?", (base.rsplit("/", 1)[1],)).fetchone()
+            self.assertNotEqual(share["token"], token)
+            self.assertEqual(share["token_hash"], main.token_hash(token))
         listen = "/api/listen/" + token
         self.assertEqual(self.other.get(listen).json()["data"]["title"], "The Sunset")
         audio = self.other.get(listen + "/recordings/" + recording + "/audio")

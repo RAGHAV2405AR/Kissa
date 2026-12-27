@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fixtureStore} from './test_comic_worker.mjs';
+import {fixtureStore,fixtureClient} from './test_comic_worker.mjs';
 import {Models} from '../cloudflare/models.js';
 const {worker,storage}=fixtureStore();
 function wav(seconds,silent=true){
@@ -11,11 +11,11 @@ function wav(seconds,silent=true){
 }
 let requests=0;
 worker.models.transcribe=async()=>{requests++;return 'Spoken words';};
-const created=await worker.fetch(new Request('http://local/api/stories',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({language:'en',consent:true})}));
-const cookie=created.headers.get('set-cookie').split(';')[0];
+const client=await fixtureClient(worker);
+const created=await client.send('/api/stories','POST',JSON.stringify({language:'en',consent:true}),{'Content-Type':'application/json'});
 const sid=(await created.json()).data.id,base='http://local/api/stories/'+sid,rec=crypto.randomUUID();
 async function call(route,method='GET',body){
-  return worker.fetch(new Request(base+route,{method,headers:{cookie},body}));
+  return client.send('/api/stories/'+sid+route,method,body);
 }
 let first;
 for(let i=0;i<10;i++){
@@ -40,7 +40,8 @@ const oldFetch=globalThis.fetch;
 globalThis.fetch=async()=>{verified++;return Response.json({success:true,hostname:'local',action:'create-story'});};
 try{
   async function create(token,ip='192.0.2.1'){
-    return worker.fetch(new Request('http://local/api/stories',{method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':ip},body:JSON.stringify({language:'en',consent:true,turnstile_token:token})}));
+    const visitor=await fixtureClient(worker,null,'http://local',{'CF-Connecting-IP':ip});
+    return visitor.send('/api/stories','POST',JSON.stringify({language:'en',consent:true,turnstile_token:token}),{'Content-Type':'application/json'});
   }
   assert.equal((await create('')).status,403);
   assert.equal(verified,0);

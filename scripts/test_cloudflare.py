@@ -38,6 +38,12 @@ def smoke_wav(path: Path | None) -> bytes:
 def run(url: str, live: bool, source: Path | None) -> None:
     with httpx.Client(base_url=url, timeout=90) as owner, httpx.Client(base_url=url, timeout=90) as reader:
         def call(method, path, **kwargs):
+            if method not in ("GET", "HEAD"):
+                session = owner.get("/api/session")
+                session.raise_for_status()
+                headers = kwargs.pop("headers", {})
+                headers.update({"Origin": str(owner.base_url).rstrip("/"), "X-Kissa-CSRF": session.json()["data"]["csrf"]})
+                kwargs["headers"] = headers
             response = owner.request(method, path, **kwargs)
             if not response.is_success:
                 raise RuntimeError(f"{method} {path.split('/')[-1]} returned {response.status_code}: {response.json().get('error','request failed')}")
@@ -88,8 +94,18 @@ def run(url: str, live: bool, source: Path | None) -> None:
             assert share["listen_url"].startswith(url)
             listen = "/api/listen/" + share["token"]
             assert reader.get(listen).is_success
-            assert reader.get(listen + "/recordings/" + recording + "/audio").content == audio
-            assert reader.delete(base).status_code == 404
+            playback = listen + "/recordings/" + recording + "/audio"
+            assert reader.get(playback).content == audio
+            partial = reader.get(playback, headers={"Range": "bytes=0-1023"})
+            assert partial.status_code == 206
+            assert partial.headers["content-range"] == f"bytes 0-1023/{len(audio)}"
+            assert partial.content == audio[:1024]
+            assert int(reader.head(playback).headers["content-length"]) == len(audio)
+            call("PATCH", base + "/recordings/" + recording, json={"transcript": "Our friends watched the sunset with us."})
+            assert reader.get(listen).is_success
+            assert reader.get(playback).content == audio
+            reader_session = reader.get("/api/session").json()["data"]
+            assert reader.delete(base, headers={"Origin": str(reader.base_url).rstrip("/"), "X-Kissa-CSRF": reader_session["csrf"]}).status_code == 404
             call("DELETE", base + "/publish")
             assert reader.get(listen).status_code == 404
             print("Cloudflare Kissa flow verified" + (" with live providers." if live else " with synthetic local data."))

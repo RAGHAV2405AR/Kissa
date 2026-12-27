@@ -83,7 +83,7 @@ html[lang="hi"] .hero h1 { font-size: clamp(44px, 7vw, 100px); line-height: 1.06
 .template-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .template { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); transition: transform .15s, border-color .15s; }
 .template:hover { transform: translateY(-3px); border-color: var(--accent); }
-.template-art { width: 100%; height: auto; aspect-ratio: 2.05; background-image: url('/scrapbook-reference.png'); background-repeat: no-repeat; background-size: 570% auto; filter: saturate(.75); }
+.template-art { width: 100%; height: auto; aspect-ratio: 2.05; background-image: url('/scrapbook-reference.webp'); background-repeat: no-repeat; background-size: 570% auto; }
 .trip { background-position: 3.6% 97%; }
 .college { background-position: 42.4% 97%; }
 .laughter { background-position: 81.5% 97%; }
@@ -387,3 +387,8 @@ body:has(.recording-page) {
 .comic-panel-grid.layout-4 .comic-frame:nth-child(3){grid-column:1;grid-row:2/span 2}
 .comic-panel-grid.layout-4 .comic-frame:nth-child(4){grid-column:2;grid-row:3}
 .comic-panel-grid.layout-4 .comic-frame figcaption{font-size:clamp(9px,2.8cqw,15px)}
+.comparison-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0;}
+.comparison-grid figure {margin:0;min-width:0;}
+.comparison-grid img {width:100%;height:auto;display:block;object-fit:contain;border:1px solid var(--border);border-radius:8px;}
+.comparison-grid figcaption {text-align:center;}
+.art-comparison {margin-top:12px;}

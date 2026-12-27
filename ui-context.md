@@ -6,7 +6,7 @@ Orange and warm cream editorial design based on the user's updated sketch.
 Use #FF5400 for expressive branding and major headings and #F8EEE8 as the
 page background. Dark text and controls anchor the layout. The hero
 uses original orange ink artwork depicting friends and family with an
-illustrated book, available at frontend/public/kissa-hero.png.
+illustrated book, available at frontend/public/kissa-hero.webp.
 
 ## Colors
 

@@ -144,11 +144,11 @@ export class Models {
   bookProviderReady(hasPhotos=false) {
     const provider=this.bookProvider(hasPhotos);
     if(provider==='comic-factory-sdxl')return factoryConfigured(this.env);
-    if(provider==='comic-factory-public-sdxl')return Boolean(this.env.COMIC_FACTORY_HF_TOKEN);
+    if(provider==='comic-factory-public-sdxl')return Boolean(this.env.COMIC_FACTORY_PUBLIC_HF_TOKEN&&this.env.COMIC_FACTORY_PUBLIC_HF_TOKEN!==this.env.COMIC_FACTORY_HF_TOKEN);
     return Boolean(this.env.AI);
   }
   async publicBookImage(board,panel,details,index,storyId='',attempt=0) {
-    if(!this.env.COMIC_FACTORY_HF_TOKEN)throw new ProviderError(503,'Comic Factory is awaiting configuration.');
+    if(!this.env.COMIC_FACTORY_PUBLIC_HF_TOKEN)throw new ProviderError(503,'Comic Factory is awaiting configuration.');
     const scene=languageHint(panel.scene)==='hi'||languageHint(panel.scene)==='hinglish'?await this.translate(panel.scene,'en-IN'):panel.scene;
     const refund=await this.reserve('image');
     try{

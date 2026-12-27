@@ -17,8 +17,19 @@ export function fixtureStore(){
     delete:async key=>{for(const k of Array.isArray(key)?key:[key])values.delete(k);},
     transaction:async fn=>fn(storage)
   };
-  const worker=new MemoryStore({storage},{SARVAM_API_KEY:'mock',AI:{},SARVAM_DAILY_LIMIT:'120',SARVAM_TOTAL_LIMIT:'600',IMAGE_DAILY_LIMIT:'30',IMAGE_TOTAL_LIMIT:'120'});
+  const worker=new MemoryStore({storage},{AUTH_SHARE_SECRET:'test-only-share-encryption-key-with-32-bytes',SARVAM_API_KEY:'mock',AI:{},SARVAM_DAILY_LIMIT:'120',SARVAM_TOTAL_LIMIT:'600',IMAGE_DAILY_LIMIT:'30',IMAGE_TOTAL_LIMIT:'120'});
   return {worker,storage,values};
+}
+export async function fixtureClient(worker, legacy=null, origin='http://local', headers={}) {
+  const response=await worker.fetch(new Request(origin+'/api/session',{headers:{...headers,...(legacy?{cookie:'kissa_collection='+legacy}:{})}}));
+  assert.equal(response.status,200);
+  let cookie=response.headers.get('set-cookie').split(';')[0];
+  let csrf=(await response.json()).data.csrf;
+  return {get cookie(){return cookie;},get csrf(){return csrf;},async send(path,method='GET',body,extra={}){
+    const result=await worker.fetch(new Request(origin+path,{method,headers:{...headers,cookie,Origin:origin,'X-Kissa-CSRF':csrf,...extra},body}));
+    if(result.headers.get('set-cookie'))cookie=result.headers.get('set-cookie').split(';')[0];
+    return result;
+  }};
 }
 const {worker,storage}=fixtureStore();
 const clipId=crypto.randomUUID(),storyId=crypto.randomUUID().replaceAll('-',''),owner='a'.repeat(64);
@@ -29,11 +40,13 @@ const board={title:'The train',format:'a5-v2',generation_mode:'sarvam',revision:
 ]};
 const story={id:storyId,owner,clips:[{id:clipId,position:0,duration_ms:1000,transcript_raw:text,transcript_edited:null}],edits:{},followups:[],version:0,board,art:null,attempts:0,translations:{},token:null};
 await storage.put('story:'+storyId,story);
+await storage.put(`collection:${owner}:${storyId}`,storyId);
+const client=await fixtureClient(worker,owner);
 let calls=0,shouldFail=true;
 worker.models.bookImage=async()=>{calls++;if(shouldFail)throw new Error('provider failure');return {mime:'image/jpeg',buffer:new Uint8Array([255,216,255,0,0,0,0,0,0,0,0,0]).buffer};};
 const url='http://local/api/stories/'+storyId;
 async function request(path='',method='GET',body){
-  const response=await worker.fetch(new Request(url+path,{method,headers:{cookie:'kissa_collection='+owner,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}));
+  const response=await client.send('/api/stories/'+storyId+path,method,body?JSON.stringify(body):undefined,{'Content-Type':'application/json'});
   return {status:response.status,body:await response.json()};
 }
 assert.equal((await request('/comic/generate','POST',{panel:0})).status,500);
@@ -60,7 +73,7 @@ assert.deepEqual(comicPageGroups(shortPanels,shortPanels.map(panel=>panel.captio
 assert.deepEqual(comicPanelDimensions(shortPanels,0),{width:1024,height:768});
 assert.deepEqual(comicPanelDimensions(shortPanels,1),{width:768,height:1024});
 assert.deepEqual(comicPageGroups(shortPanels,['Short','x'.repeat(150),'Short','Short']),[[0],[1],[2,3]]);
-worker.env.COMIC_FACTORY_PUBLIC='yes';worker.env.COMIC_FACTORY_HF_TOKEN='mock';
+worker.env.COMIC_FACTORY_PUBLIC='yes';worker.env.COMIC_FACTORY_PUBLIC_HF_TOKEN='mock';
 assert.equal(worker.models.bookProvider(false),'comic-factory-public-sdxl');
 assert.equal(worker.models.bookProvider(true),'workers-ai-flux');
 let publicRequests=0;

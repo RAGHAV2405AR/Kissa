@@ -1,0 +1,115 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+const sid='1'.repeat(32),clip='2'.repeat(8)+'-2222-4222-8222-'+'2'.repeat(12),question='q1';
+const original='We visited a park. We enjoyed the afternoon.';
+
+async function fixture(page,{completed=false}={}){
+  let transcript=original,asked=completed,answered=completed,board=null,art=[null,null],previous=[null,null],details={characters:[],place:'',period:''},published=false;
+  const counts=[0,0];
+  const questions=()=>asked?[{id:question,position:0,question:'What did you see?',language:'en',start_position:1,status:answered?'skipped':'pending',has_audio:false}]:[];
+  const recording=()=>({id:clip,position:0,duration_ms:2000,question_id:null,transcript_raw:original,transcript_edited:transcript,partial_transcript:transcript,clip_ids:[clip],pending_clips:[]});
+  const format=()=>({title:'A day at the park',revision:'1',approved:false,format:'a5-v2',generation_mode:'sarvam',panels:[{clip_id:clip,caption:'We visited a park.',scene:'Park entrance',source_start:0,source_end:18},{clip_id:clip,caption:'We enjoyed the afternoon.',scene:'Friends sitting in a park',source_start:19,source_end:44}]});
+  const comic=()=>({...board,panel_art:art,panel_previous:previous,panel_attempts:counts,art_ready:art.every(Boolean),provider_ready:true,image_provider:'workers-ai-flux',translation_ready:true,translation_languages:{'hi-IN':'Hindi'},translations:[{language:'hi-IN',title:'पार्क में एक दिन',captions:['हम पार्क गए।','हमने दोपहर का आनंद लिया।']}],token:published?'a'.repeat(64):null,listen_url:published?'http://127.0.0.1:4175/listen/'+'a'.repeat(64):null});
+  await page.route('**/api/**',async route=>{
+    const {pathname}=new URL(route.request().url()); const method=route.request().method(),data=route.request().postDataJSON?.()||{};
+    const reply=(value,status=200)=>route.fulfill({status,json:{ok:status<400,...(status<400?{data:value}:{error:value})}});
+    if(pathname==='/api/session')return reply({csrf:'test-csrf'});
+    if(pathname==='/api/config')return reply({turnstile_required:false});
+    if(pathname==='/api/stories'&&method==='POST')return reply({id:sid},201);
+    const path=pathname.replace('/api/stories/'+sid,'');
+    if(path==='')return reply({id:sid,clips:[recording()],recordings:[recording()]});
+    if(path==='/followups')return reply(questions());
+    if(path==='/followup'){asked=true;return reply(questions()[0]);}
+    if(path==='/followups/'+question+'/voice')return reply('Sarvam is temporarily unavailable.',502);
+    if(path==='/followups/'+question&&method==='PATCH'){answered=true;return reply(questions());}
+    if(path.startsWith('/recordings/')&&method==='PATCH'){transcript=data.transcript;board=null;return reply(recording());}
+    if(path.endsWith('/audio'))return route.fulfill({status:404,body:''});
+    if(path==='/details'){if(method==='PUT')details=data;return reply({details,photos:{}});}
+    if(path==='/storyboard'){if(method==='POST')board=format();if(method==='PATCH')board={...board,...data};return reply(board);}
+    if(path==='/approve'){board={...board,...data,approved:true};return reply(board);}
+    if(path==='/comic')return reply(comic());
+    if(path==='/comic/generate'){const i=data.panel;previous[i]=art[i];counts[i]++;art[i]={version:String(counts[i]),mime:'image/webp',attempts:counts[i]};return reply(comic());}
+    if(path.startsWith('/comic/restore/')){const i=Number(path.split('/').pop());[art[i],previous[i]]=[previous[i],art[i]];return reply(comic());}
+    if(path.startsWith('/comic/art/')||path.startsWith('/comic/previous/')){
+      const directory=process.env.KISSA_TEST_ART_DIR;
+      const index=Number(path.split('/').pop());
+      return route.fulfill(directory?{contentType:'image/jpeg',body:await readFile(join(directory,`panel-${index+1}.jpg`))}:{contentType:'image/webp',body:await readFile(new URL('../public/kissa-hero.webp',import.meta.url))});
+    }
+    if(path==='/publish'){published=true;return reply(comic());}
+    return reply('Unexpected fixture request',404);
+  });
+}
+
+test('recording, automatic text follow-up, draft recovery, comparison, A5 PDF',async({page},testInfo)=>{
+  await fixture(page);
+  await page.goto('/start');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Save and continue'}).click();
+  await expect(page.getByText('What did you see?')).toBeVisible();
+  await expect(page.getByText('Question audio is unavailable.',{exact:false})).toBeVisible();
+  await page.getByRole('button',{name:'Skip question'}).click();
+  await expect(page.getByRole('button',{name:'Start recording'})).toBeEnabled();
+  const editor=page.getByRole('textbox',{name:'Recording 1 transcript'});
+  await editor.fill(original+' ');await expect(page.getByRole('button',{name:'Create storyboard'})).toBeDisabled();
+  await page.reload();await expect(editor).toHaveValue(original+' ');
+  await page.getByRole('button',{name:'Save transcript'}).click();
+  await page.getByRole('button',{name:'Create storyboard'}).click();
+  await page.getByRole('textbox',{name:'Book title'}).fill('A Park Memory');
+  await page.reload();await expect(page.getByRole('textbox',{name:'Book title'})).toHaveValue('A Park Memory');
+  await page.getByRole('button',{name:'Save storyboard draft'}).click();
+  await page.getByRole('button',{name:'Bring your memory into your hands'}).click();
+  await expect(page.getByRole('heading',{name:'Your comic book'})).toBeVisible();
+  await page.getByRole('button',{name:'Generate comic illustrations'}).click();
+  await expect(page.getByRole('button',{name:'All panels ready'})).toBeVisible();
+  await page.getByText('Refine individual panels').click();
+  await page.getByRole('button',{name:'Redraw panel'}).first().click();
+  await page.getByText('Compare current and previous').first().click();
+  await expect(page.getByRole('button',{name:'Restore previous illustration'})).toBeVisible();
+  await page.getByRole('button',{name:'Restore previous illustration'}).click();
+  await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Create listening QR'}).click();
+  await page.getByRole('button',{name:'Next page'}).click();await expect(page.getByText('Page 2 of 3')).toBeVisible();
+  await page.locator('#comic-language').selectOption('hi-IN');
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download PDF'}).click();
+  const pdf=await download;await pdf.saveAs(testInfo.outputPath('hindi-comic.pdf'));
+  expect((await readFile(testInfo.outputPath('hindi-comic.pdf'))).subarray(0,5).toString()).toBe('%PDF-');
+  await page.setViewportSize({width:390,height:844});await expect(page.getByRole('heading',{name:'Your comic book'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});
+
+test('Hindi capacity error is localized',async({page})=>{
+  await page.route('**/api/session',route=>route.fulfill({json:{ok:true,data:{csrf:'test-csrf'}}}));
+  await page.route('**/api/config',route=>route.fulfill({json:{ok:true,data:{turnstile_required:false}}}));
+  await page.route('**/api/stories',route=>route.fulfill({status:429,json:{ok:false,error:'Kissa’s shared story capacity has been reached.'}}));
+  await page.goto('/start');await page.getByRole('button',{name:'हिंदी',exact:true}).click();await page.getByRole('checkbox').check();await page.getByRole('button',{name:'सहेजें और आगे बढ़ें'}).click();
+  await expect(page.getByRole('alert')).toContainText('साझा कहानी क्षमता');
+});
+
+test('collection recovery and device revocation require session CSRF',async({page})=>{
+  let restored=false,revoked=false;
+  await page.route('**/api/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    const method=route.request().method();
+    const reply=data=>route.fulfill({json:{ok:true,data}});
+    if(path==='/api/stories')return reply([]);
+    if(path==='/api/session')return reply({csrf:'test-csrf'});
+    if(method==='POST')expect(route.request().headers()['x-kissa-csrf']).toBe('test-csrf');
+    if(path==='/api/session/recovery')return reply({recovery_code:'a'.repeat(64)});
+    if(path==='/api/session/recover'){
+      expect(route.request().postDataJSON().code).toBe('a'.repeat(64));
+      restored=true;return reply({recovery_code:'b'.repeat(64),csrf:'next-csrf'});
+    }
+    if(path==='/api/session/revoke'){revoked=true;return reply({csrf:'next-csrf'});}
+    return route.fulfill({status:404,json:{ok:false,error:'Unknown fixture route'}});
+  });
+  page.on('dialog',dialog=>dialog.accept());
+  await page.goto('/memories');
+  await page.getByText('Collection access and recovery').click();
+  await page.getByRole('button',{name:'Create recovery code'}).click();
+  await expect(page.getByLabel('Recovery code',{exact:true})).toHaveValue('a'.repeat(64));
+  await page.getByLabel('Restore an existing collection').fill('a'.repeat(64));
+  await page.getByRole('button',{name:'Restore memories'}).click();
+  await expect(page.getByLabel('Recovery code',{exact:true})).toHaveValue('b'.repeat(64));
+  expect(restored).toBe(true);
+  await page.getByRole('button',{name:'Disconnect other devices'}).click();
+  await expect(page.getByText('Other sessions disconnected.')).toBeVisible();
+  expect(revoked).toBe(true);
+});

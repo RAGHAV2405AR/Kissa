@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {sdxlPanelPrompts} from '../cloudflare/comic.js';
 import {renderFactory, factoryConfigured, SDXL_MODEL, renderPublicFactory, PUBLIC_SDXL_ORIGIN} from '../cloudflare/factoryRenderer.js';
-const env={COMIC_FACTORY_SPACE_URL:'https://example.hf.space',COMIC_FACTORY_HF_TOKEN:'test-token',COMIC_FACTORY_RENDER_KEY:'test-key'};
+const env={COMIC_FACTORY_SPACE_URL:'https://example.hf.space',COMIC_FACTORY_HF_TOKEN:'test-token',COMIC_FACTORY_PUBLIC_HF_TOKEN:'public-test-token',COMIC_FACTORY_RENDER_KEY:'test-key'};
 const dimensions={width:1024,height:768};
 assert.equal(factoryConfigured(env),true);
 assert.equal(factoryConfigured({}),false);
@@ -33,6 +33,9 @@ assert.equal(payload.num_inference_steps_base,30);
 assert.equal(payload.guidance_scale_base,9);
 assert.equal(Object.hasOwn(payload,'references'),false);
 assert.equal(publicCalls.length,3);
+assert.ok(publicCalls.every(call=>call.options.headers.Authorization==='Bearer public-test-token'));
+await assert.rejects(()=>renderPublicFactory({...env,COMIC_FACTORY_PUBLIC_HF_TOKEN:undefined},'panel',dimensions,publicFetch));
+await assert.rejects(()=>renderPublicFactory({...env,COMIC_FACTORY_PUBLIC_HF_TOKEN:env.COMIC_FACTORY_HF_TOKEN},'panel',dimensions,publicFetch));
 await assert.rejects(()=>renderPublicFactory(env,'panel',dimensions,async(url,options)=>options.method==='POST'?Response.json({event_id:'job'}):new Response('event: complete\ndata: [{"url":"https://foreign.example/steal"}]\n\n')));
 console.log('Public SDXL payload, file origin restriction and image download passed.');
 

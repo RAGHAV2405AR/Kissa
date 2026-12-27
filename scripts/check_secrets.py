@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 
 
 ASSIGNMENT = re.compile(
-    r'''(?im)^[ \t]*(?:export[ \t]+)?["']?(?:[\w.-]*(?:API[_-]?(?:KEY|TOKEN)|SERVICE[_-]?ROLE[_-]?KEY|PASSWORD|SECRET|(?:ACCESS|DEPLOY)[_-]?TOKEN))[\w.-]*["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9_./+=-]{12,})'''
+    r'''(?im)^[ \t]*(?:export[ \t]+)?["']?(?:[\w.-]*(?:API[_-]?(?:KEY|TOKEN)|SERVICE[_-]?ROLE[_-]?KEY|HF[_-]?TOKEN|RENDER[_-]?KEY|PASSWORD|SECRET|(?:ACCESS|DEPLOY)[_-]?TOKEN))[\w.-]*["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9_./+=-]{12,})'''
 )
 TOKEN = re.compile(r"ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?:sk[-_]|rk_live_)[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{30,}|cfut_[A-Za-z0-9_-]{30,}|hf_[A-Za-z0-9]{25,}|0x4AAAA[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")
 PLACEHOLDERS = {"your_api_key", "your_api_key_here", "replace_me", "changeme"}
@@ -18,7 +18,7 @@ def git(*args: str) -> bytes:
 
 def check_path(path: str, data: bytes) -> str | None:
     parts = PurePosixPath(path).parts
-    if any(part == ".env" or (part.startswith(".env.") and part != ".env.example") for part in parts):
+    if any(part == ".env" or (part.startswith(".env.") and part != ".env.example") or part == ".dev.vars" or part.startswith(".dev.vars.") for part in parts):
         return "private environment file or folder"
     if path.endswith(".env.example"):
         for line in data.decode("utf-8-sig", errors="replace").splitlines():
