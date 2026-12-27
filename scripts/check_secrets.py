@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 ASSIGNMENT = re.compile(
     r'''(?im)^[ \t]*(?:export[ \t]+)?["']?(?:[\w.-]*(?:API[_-]?(?:KEY|TOKEN)|SERVICE[_-]?ROLE[_-]?KEY|PASSWORD|SECRET|(?:ACCESS|DEPLOY)[_-]?TOKEN))[\w.-]*["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9_./+=-]{12,})'''
 )
-TOKEN = re.compile(r"ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?:sk[-_]|rk_live_)[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{30,}|cfut_[A-Za-z0-9_-]{30,}|hf_[A-Za-z0-9]{25,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")
+TOKEN = re.compile(r"ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?:sk[-_]|rk_live_)[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{30,}|cfut_[A-Za-z0-9_-]{30,}|hf_[A-Za-z0-9]{25,}|0x4AAAA[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")
 PLACEHOLDERS = {"your_api_key", "your_api_key_here", "replace_me", "changeme"}
 
 
