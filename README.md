@@ -121,6 +121,14 @@ npm run test:e2e
 
 For the separate Python implementation, install `backend/requirements.txt` and run `python -m unittest discover -s backend/tests` from the repository root. CI runs the build, fixture regression tests and dependency audits without real API keys.
 
+### Kissa Labs
+
+Open [Kissa Labs](https://kissa.raghav-sunday-dev.workers.dev/labs) or `/labs` on a local Worker preview. Document AI and Dictate are enabled in production through `KISSA_LABS_ENABLED=yes` in `wrangler.toml`. They reuse the Worker’s `SARVAM_API_KEY` when making real calls and require explicit consent. Inputs and text previews are separate from saved memories. Document AI accepts one JPEG or PNG page per request. Dictate accepts a short audio file or records a 20-second correction. Review or copy the results from Labs before using them in a memory.
+
+To enable guided storytelling, create and commit a web voice agent in Sarvam Voice Agents. Set `SARVAM_VOICE_ORG_ID`, `SARVAM_VOICE_WORKSPACE_ID`, `SARVAM_VOICE_APP_ID` and `SARVAM_VOICE_SOCKET_ORIGIN` to the identifiers and exact Sarvam `wss://` origin for that deployment. Keep the separate `SARVAM_VOICE_API_KEY` as a Worker secret. The browser receives a temporary socket URL through the session-checked proxy. Labs ends calls after one minute in the browser. Guided conversations are separate from saved Kissa recordings and QR links. [Sarvam Voice Agents Web SDK](https://docs.sarvam.ai/voice-agents/deploy/sdks/web)
+
+Run `node scripts/test_labs.mjs` and `npm run test:e2e --prefix frontend` to verify the fixture flows without using credits.
+
 ### Deployment
 
 After testing, authenticate Wrangler against the intended account. Configure server secrets using `wrangler secret put` (including Sarvam, Turnstile, `AUTH_SHARE_SECRET` and the dedicated `COMIC_FACTORY_PUBLIC_HF_TOKEN`; see the authentication deployment instructions in `architecture.md`). Build and deploy via `npm run build --prefix frontend` followed by `npx wrangler deploy`. The production `TURNSTILE_REQUIRED` setting must remain enabled. Check `/api/health`, `/api/config` and a consented test memory after deployment. See `architecture.md` for the deployed design.

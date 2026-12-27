@@ -1,0 +1,8 @@
+.labs-page { max-width: 850px; }
+.labs-card { margin-block: 20px; }
+.labs-card label { display: block; margin-block: 12px; }
+.labs-card label.checkbox { display: flex; align-items: flex-start; gap: 10px; }
+.labs-card input[type='file'], .labs-card textarea { display: block; width: 100%; margin-block: 8px; font: inherit; }
+.labs-card textarea { padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); color: var(--text); }
+.labs-card [role='alert'] { color: #9c2611; }
+.labs-transcript { max-height: 300px; overflow: auto; overflow-wrap: anywhere; }
