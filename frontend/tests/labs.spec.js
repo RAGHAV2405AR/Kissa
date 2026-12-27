@@ -28,3 +28,24 @@ test('Labs previews documents and dictation and leaves an unconfigured Voice Age
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
 });
+
+test('Voice Agent requires consent and recovers after a provider failure', async ({ page }) => {
+  await page.route('**/api/session', route => route.fulfill({ json: { ok: true, data: { csrf: 'test-csrf' } } }));
+  await page.route('**/api/labs/config', route => route.fulfill({ json: { ok: true, data: { enabled: true, media: true, voice: { org: 'test-org', workspace: 'test-workspace', app: 'test-agent' } } } }));
+  let attempts = 0;
+  await page.route('**/api/labs/orgs/**', route => {
+    attempts++;
+    expect(route.request().headers()['x-kissa-csrf']).toBe('test-csrf');
+    expect(route.request().headers()['x-kissa-labs-consent']).toBe('yes');
+    return route.fulfill({ status: 429, json: { ok: false, error: 'Rate limit reached' } });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Kissa Labs' }).click();
+  const start = page.getByRole('button', { name: 'Start guided conversation' });
+  await expect(start).toBeDisabled();
+  await page.getByRole('checkbox', { name: /stream my microphone audio/ }).check();
+  await start.click();
+  await expect(page.getByRole('alert')).toContainText('Could not connect to the Voice Agent');
+  await expect(start).toBeEnabled();
+  expect(attempts).toBe(1);
+});

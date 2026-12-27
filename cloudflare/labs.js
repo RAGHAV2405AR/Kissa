@@ -54,6 +54,7 @@ export async function labsRoute({ request, action, env, owner, store, readBounde
   const api = (path, options) => provider('https://api.sarvam.ai' + path, env.SARVAM_API_KEY, options);
   if (method === 'GET' && action === 'voice') {
     if (!voice || !csrf) fail(403, 'The Voice Agent is unavailable.');
+    if (request.headers.get('X-Kissa-Labs-Consent') !== 'yes') fail(400, 'Consent is required to start a voice conversation.');
     await limit('voice');
     const path = `orgs/${voice.org}/workspaces/${voice.workspace}/apps/${voice.app}/url`;
     const data = await provider(VOICE_PATH + path + '?interaction_type=call', env.SARVAM_VOICE_API_KEY, {}, true);

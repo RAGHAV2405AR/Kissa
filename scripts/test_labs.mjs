@@ -45,7 +45,8 @@ try {
   Object.assign(worker.env, { SARVAM_VOICE_API_KEY:'mock', SARVAM_VOICE_ORG_ID:'org', SARVAM_VOICE_WORKSPACE_ID:'workspace', SARVAM_VOICE_APP_ID:'app', SARVAM_VOICE_SOCKET_ORIGIN:'wss://apps.sarvam.ai' });
   assert.deepEqual((await (await owner.send(root + 'config')).json()).data.voice, {org:'org', workspace:'workspace', app:'app'});
   assert.equal((await owner.send(voicePath, 'GET', undefined, {'X-Kissa-CSRF':'wrong'})).status, 403);
-  assert.equal((await (await owner.send(voicePath)).json()).reference_id, 'test-ref');
+  assert.equal((await owner.send(voicePath)).status, 400);
+  assert.equal((await (await owner.send(voicePath, 'GET', undefined, {'X-Kissa-Labs-Consent':'yes'})).json()).reference_id, 'test-ref');
   const doc = await send('document', 'image/jpeg'); assert.equal(doc.status, 202);
   const { handle } = (await doc.json()).data;
   const headers = { 'X-Kissa-Labs-Job': handle };
