@@ -1,140 +1,380 @@
-# Kissa
+<div align="center">
+  <img src="frontend/public/kissa-hero.webp" alt="Kissa illustration of friends and family sharing memories and an illustrated comic book" width="780" />
+  <h1>Kissa · किस्सा</h1>
+  <p><strong>Good times. Great stories.</strong></p>
+  <p>Turn a conversation with friends or family into an illustrated comic you can read, print and hear.</p>
+  <p>
+    <a href="https://kissa.raghav-sunday-dev.workers.dev/"><strong>Open Kissa</strong></a> ·
+    <a href="https://kissa.raghav-sunday-dev.workers.dev/labs">Kissa Labs</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="#run-locally">Run locally</a> ·
+    <a href="LICENSE">MIT License</a>
+  </p>
+  <p><sub>Built by Raghav Bhardwaj for the Sarvam AI Year-End Hackathon 2026 · Call Family More</sub></p>
+</div>
 
-**Good times. Great stories.**
+---
 
-**[Open Kissa](https://kissa.raghav-sunday-dev.workers.dev/)**
+| Voice-first storytelling | Illustrated keepsakes | Multilingual reading |
+| :--- | :--- | :--- |
+| English, Hindi and Hinglish | A5 cover, 1–8 story panels and voice QR page | English and 22 scheduled Indian languages as translation targets |
+| 7 Sarvam product integrations | Swipeable book and downloadable PDF | Original voice stays intact across translations |
 
-Kissa is a platform for friends and family to preserve their shared memories as illustrated comics that can be read, heard and treasured.
+## Why Kissa?
 
-## The idea
+A college trip, a conversation over chai, an unexpected reunion or a story told by a grandparent can become a keepsake. Kissa helps people capture these moments in their own words and revisit them together. Every approved caption is grounded in the reviewed transcript, and the printed QR code lets the reader hear the storyteller's original recording.
 
-Some of our best memories live in conversations: college days, road trips, spontaneous adventures and stories shared over chai. Kissa helps people capture those moments and turn them into personal keepsakes.
+## Experience Kissa
 
-## What Kissa does
+| Capture | Create | Keep forever |
+| :--- | :--- | :--- |
+| Choose a story prompt, speak, and review the transcript. | Answer or skip follow-ups, review scenes and add optional character details. | Generate illustrations, turn pages, translate, download the PDF and publish a listening QR with consent. |
 
-- Help users recall memories through illustrated story prompts.
-- Capture conversations in English, Hindi and Hinglish.
-- Ask personalized follow-up questions to uncover meaningful details.
-- Transform approved memories into multi-panel, illustrated A5 comic books with swipe navigation and translated reading options.
-- Create printable keepsakes with QR codes that play the original storyteller's voice.
+**Try a real deployed sample.** [The Steel Pot Sunday](https://kissa.raghav-sunday-dev.workers.dev/listen/3ade75025e4948d7ac3d214fc3d931e9cba575c39c7a4238af6489fe10fe0cd5) is a fictional memory using synthetic speech processed through Kissa's live pipeline. [Read the Hindi version](https://kissa.raghav-sunday-dev.workers.dev/listen/3ade75025e4948d7ac3d214fc3d931e9cba575c39c7a4238af6489fe10fe0cd5?language=hi-IN) to hear the same original recording alongside translated text.
 
-## Powered by Sarvam AI
+<details>
+<summary>Explore the interactive comic features</summary>
 
-Kissa integrates Saaras V4 in its recording workflow, Sarvam 105B for
-conversational assistance and storyboards, Bulbul for spoken prompts, and Mayura / Sarvam Translate for multilingual comics.
+- A flexible A5 book with a cover, grouped story panels and a dedicated original-voice page.
+- Swipe gestures, keyboard navigation and previous/next controls.
+- Individual panel editing, regeneration, comparison and restoration of the previous successful illustration.
+- Optional names, relationships, ages, appearance, clothing, setting and consented reference photos.
+- A selected-language PDF with browser-shaped text and a searchable Unicode layer. Legacy single-panel comics remain readable.
+- An account-free memory library with a private recovery code and device revocation.
 
-### 1. Saaras V4 — Speech-to-text
+</details>
 
-**Model ID:** `saaras:v4`
+## From voice to comic
 
-**Status:** Implemented and verified against the live API.
+```mermaid
+flowchart TD
+    A(["Choose a memory prompt or start freely"]):::entry --> B["Storyteller consent + Turnstile"]:::gate
+    B --> C["Record up to 5 minutes total<br/>Original audio saved in short chunks"]:::process
+    C --> D["Saaras V4 · editable transcript"]:::sarvam
+    D --> E["Sarvam 105B · grounded follow-up"]:::sarvam
+    E --> F["Bulbul · optional question audio"]:::sarvam
+    F --> G{"Answer or skip?"}:::gate
+    G -->|Record answer| C
+    G -->|Review story| H["Optional character and setting details"]:::process
+    H --> I["Sarvam 105B · 1–8 scenes<br/>Exact transcript excerpt references"]:::sarvam
+    I --> J{"Validate and approve storyboard"}:::gate
+    J -->|Edit| I
+    J -->|Approve| K{"Consented character photos?"}:::gate
+    K -->|No photos| L["SDXL · consented public inference<br/>Scene-first prompts and stable seed"]:::art
+    K -->|Photos provided| M["FLUX.2 Klein 4B<br/>Shared character reference sheet"]:::art
+    L --> N["Render individual illustrated panels"]:::process
+    M --> N
+    N --> P["A5 book reader<br/>Cover · story pages · original-voice page"]:::entry
+    P --> Q["Mayura / Sarvam Translate<br/>Optional translated title and captions"]:::sarvam
+    P --> R["Consent to share · publish snapshot"]:::gate
+    Q --> S["Download or print selected-language PDF"]:::output
+    R --> T["QR opens revocable listening page"]:::output
+    T --> U(["Hear the original recorded voice"]):::entry
+    P --> S
+    R --> S
+    classDef entry fill:#FF5400,stroke:#A83700,color:#17120F,font-weight:bold,stroke-width:2px;
+    classDef gate fill:#F8EEE8,stroke:#B96742,color:#211A17,stroke-width:1.5px;
+    classDef process fill:#FFF9F5,stroke:#C5A696,color:#211A17;
+    classDef sarvam fill:#FCE0D0,stroke:#FF5400,color:#211A17;
+    classDef art fill:#E9E5F5,stroke:#7866A3,color:#211A17;
+    classDef output fill:#DCEDE3,stroke:#43805C,color:#173729;
+```
 
-- Transcribe spoken memories and follow-up answers in English, Hindi and Hinglish.
-- Process short audio clips while preserving their order and association with the original recording.
-- Present a reviewable, editable transcript that becomes the source for the comic's approved captions.
+## Seven Sarvam product integrations
 
-### 2. Sarvam 105B — Conversational intelligence and storyboarding
+| Product | API or model | What it does inside Kissa |
+| :--- | :--- | :--- |
+| **Saaras V4** | `saaras:v4` | Transcribes the original story and follow-up answers in verbatim mode. Keeps the recorded audio and editable transcript associated. |
+| **Sarvam 105B** | `sarvam-105b` | Generates language-matched follow-up questions, a story title and ordered scene notes from actual transcript passages. Kissa validates caption references before approval. |
+| **Bulbul V4 Flash** | `bulbul:v4-flash` | Reads follow-up questions aloud. The saved text question remains available if audio synthesis fails. |
+| **Mayura / Sarvam Translate** | `mayura:v1`, `sarvam-translate:v1` | Translates approved titles and captions into the selected reading language. The PDF and listening page can use that translation while original audio is preserved. |
+| **Document AI** | `/doc-ai/v1/job/parse` | Extracts text from a consented photo of a letter or diary page. Kissa polls the job and returns an editable preview in Labs. |
+| **Dictate** | `/v2/dictate` | Turns a short voice note into finished text and exposes the raw transcript for review in Labs. |
+| **Voice Agents** | Voice Agents Web SDK + committed Story Guide | Streams a consented one-minute browser conversation, provides grounded follow-up questions and shows a live transcript in Labs. |
 
-**Model ID:** `sarvam-105b`
+### Kissa Labs
 
-**Status:** Implemented in Part 3 and verified with live synthetic-data requests.
+[Open Kissa Labs](https://kissa.raghav-sunday-dev.workers.dev/labs) to try the three additional experiences independently of the comic creation workflow.
 
-- Understand the storyteller's approved transcript and ask relevant follow-up questions about people, places, events and emotions.
-- Propose up to eight ordered scenes and a distinctive title, using verified exact transcript excerpts for captions.
-- Work with exact narration excerpts selected and verified by Kissa from the saved transcript.
-- Bring the reviewed story into a dedicated comic-book creation screen.
+| Document AI | Dictate | Kissa Story Guide |
+| :--- | :--- | :--- |
+| One JPEG or PNG page, up to 4 MB. | Upload a short audio file or record up to 20 seconds. | English, Hindi and Hinglish storytelling, with consent and a one-minute call limit. |
+| Review and edit extracted text. | Review finished text and raw transcription. | View live conversation text and end the session whenever you want. |
 
-Kissa validates caption references against the approved transcript and requires the storyteller's approval before rendering the comic.
+Labs previews are separate from saved memory records. The storyteller reviews or copies the result before using it in a story.
 
-### 3. Bulbul V4 Flash — Text-to-speech
+## Architecture
 
-**Model ID:** `bulbul:v4-flash`
+The production application runs on Cloudflare Workers. A single SQLite-backed Durable Object owns persistent story data, session authorization, rate limiting and AI orchestration. The Python/FastAPI implementation is a separate local reference backend.
 
-**Status:** Implemented in Part 3 and verified with live English and Hindi speech.
+```mermaid
+flowchart TB
+    subgraph Client["CLIENT · React 19 / Vite · same-origin application"]
+        direction LR
+        Editor["Record + Storyflow<br/>AudioWorklet · IndexedDB pending audio"]:::client
+        Reader["Comic reader + PDF<br/>html2canvas · jsPDF · QRCode"]:::client
+        Labs["Kissa Labs<br/>Document AI · Dictate · Voice SDK"]:::client
+        Listener["Public listening page<br/>Original voice playback"]:::client
+    end
 
-- Read personalized follow-up questions aloud in the storyteller's language.
-- Support a conversational, voice-first experience that makes it easier to continue sharing a memory.
-- Guide users through spoken interaction during the storytelling session.
+    subgraph Edge["CLOUDFLARE · production trust boundary"]
+        direction TB
+        Assets["Worker Assets<br/>React production build"]:::infra
+        Router["Worker gateway · /api/*<br/>Same-origin routing + CSP"]:::infra
+        subgraph Durable["MEMORIES · SQLite-backed Durable Object"]
+            direction TB
+            Auth["Session · CSRF · ownership<br/>Turnstile verification · rate limits"]:::security
+            Story["MemoryStore<br/>Story lifecycle · consent · validation<br/>Revision checks · per-story AI queue"]:::infra
+            LabsAPI["Labs routes<br/>Consent · owner-bound document jobs<br/>Signed voice session proxy"]:::infra
+            Store[("Durable storage<br/>Audio · transcripts · boards · photos<br/>Illustrations · published snapshots<br/>Hashed sessions · share mappings")]:::data
+            Auth --> Story
+            Auth --> LabsAPI
+            Story <-->|Read / write| Store
+            LabsAPI <-->|Job handle and limits| Store
+        end
+        Router --> Auth
+    end
 
-### 4. Mayura / Sarvam Translate — Multilingual comic reading
+    Editor -->|HTTPS| Router
+    Reader -->|HTTPS| Router
+    Labs -->|HTTPS| Router
+    Listener -->|Public share token| Router
+    Assets -.-> Client
 
-**Models:** `mayura:v1` and `sarvam-translate:v1`
+    subgraph Sarvam["SARVAM · model and agent services"]
+        direction TB
+        Core["Saaras · 105B · Bulbul<br/>Mayura / Sarvam Translate"]:::sarvam
+        Media["Document AI · Dictate"]:::sarvam
+        Voice["Voice Agent runtime<br/>Kissa Story Guide"]:::sarvam
+    end
+    subgraph Images["ILLUSTRATION PROVIDERS"]
+        direction TB
+        SDXL["Public Hugging Face SDXL<br/>Approved visual text only"]:::art
+        Flux["Cloudflare Workers AI<br/>FLUX.2 Klein 4B · photo references"]:::art
+    end
+    Turnstile["Cloudflare Turnstile"]:::security
 
-**Status:** Implemented and verified with live Hindi translation of a synthetic comic.
+    Auth -->|Creation challenge verification| Turnstile
+    Story <-->|Server-side API calls| Core
+    Story <-->|Consent-based renderer| SDXL
+    Story <-->|AI binding| Flux
+    LabsAPI <-->|Server-side API calls| Media
+    LabsAPI -->|Server obtains signed session| Voice
+    LabsAPI -.->|Temporary WebSocket URL| Labs
+    Labs <-->|Consented live audio and transcript via WSS| Voice
 
-- Translate the approved title and caption into a preferred reading language.
-- Offer English and 22 scheduled Indian target languages through the model pair.
-- Preserve the approved text and original voice, including on the listening page and translated PDF.
+    classDef client fill:#F8EEE8,stroke:#B96742,color:#211A17;
+    classDef infra fill:#FFF9F5,stroke:#FF5400,color:#211A17,stroke-width:1.5px;
+    classDef security fill:#FCE0D0,stroke:#A83700,color:#211A17,stroke-width:1.5px;
+    classDef data fill:#DCEDE3,stroke:#43805C,color:#173729;
+    classDef sarvam fill:#FF5400,stroke:#A83700,color:#17120F,font-weight:bold;
+    classDef art fill:#E9E5F5,stroke:#7866A3,color:#211A17;
+```
 
-The finished keepsake's QR code plays the original recorded voice of the storyteller.
+### Recording and generation sequence
 
-## Comic generation
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Storyteller
+    participant App as Kissa browser
+    participant Worker as Worker / MemoryStore
+    participant DB as Durable storage
+    participant Sarvam as Sarvam models
+    participant Renderer as SDXL or FLUX
 
-Kissa adapts the Apache-licensed AI Comic Factory panel workflow and uses its original SDXL 1.0 base model through the public Hugging Face SDXL Space for text-character stories. The hosted AI Comic Factory's own free inference service was discontinued. The original provider settings and scene-first prompts are used with Sarvam-generated, transcript-grounded storyboards. Explicitly consented photo-based stories use FLUX.2 Klein 4B through Cloudflare Workers AI for image-reference support.
+    User->>App: Consent and record a memory
+    App->>Worker: Create story with security challenge
+    Worker->>DB: Save authorized story
+    loop Progressive audio clips, 300 seconds total
+        App->>Worker: Upload WAV with recording and clip IDs
+        Worker->>DB: Persist original bytes
+        Worker-->>App: Acknowledge clip
+        opt Non-silent audio
+            App->>Worker: Request transcription
+            Worker->>Sarvam: Saaras V4, verbatim
+            Sarvam-->>Worker: Transcript
+            Worker->>DB: Merge transcript by clip ID
+            Worker-->>App: Editable text
+        end
+    end
+    App->>Worker: Request follow-up from reviewed text
+    Worker->>Sarvam: 105B grounded question
+    Sarvam-->>Worker: Text and language
+    Worker->>DB: Save question
+    Worker-->>App: Text first
+    opt Spoken question
+        App->>Worker: Request question voice
+        Worker->>Sarvam: Bulbul synthesis
+        Sarvam-->>Worker: WAV audio
+        Worker->>DB: Save question voice
+        Worker-->>App: Question audio available
+    end
+    User->>App: Answer or skip and review details
+    App->>Worker: Create storyboard
+    Worker->>Sarvam: 105B with exact excerpt references
+    Sarvam-->>Worker: Title and scene notes
+    Worker->>DB: Validate and save proposed storyboard
+    Worker-->>App: Editable scenes and original captions
+    User->>App: Approve storyboard
+    loop Each approved panel
+        App->>Worker: Generate or redraw selected panel
+        Worker->>Renderer: Scene context and approved references
+        Renderer-->>Worker: Illustration
+        Worker->>DB: Check revision and save successful art
+        Worker-->>App: Refresh panel state
+    end
+    opt Translate book
+        App->>Worker: Selected reading language
+        Worker->>Sarvam: Mayura or Sarvam Translate
+        Sarvam-->>Worker: Translated title and captions
+        Worker->>DB: Save translation
+        Worker-->>App: Translated book content
+    end
+    opt Share original voice
+        User->>App: Explicit sharing consent
+        App->>Worker: Publish memory
+        Worker->>DB: Store snapshot and hashed share mapping
+        Worker-->>App: Revocable listening URL
+        App-->>User: A5 PDF with QR linked to original audio
+    end
+```
 
-SDXL uses a shared free ZeroGPU allowance, so availability is limited. Before SDXL generation, Kissa asks permission to send the approved visual story text to the public inference service. It never sends reference photos or original audio to that endpoint.
+### Illustration strategy
 
-Together, these integrations support the flow from spoken memory to editable transcript, personalized follow-up conversation, approved storyboard and illustrated keepsake.
+| Story type | Renderer | Character continuity |
+| :--- | :--- | :--- |
+| Text and optional descriptions | SDXL 1.0 via public Hugging Face SDXL Space | Scene-first prompts, second text encoder and stable seed derived from story identity. |
+| Stories with consented photos | FLUX.2 Klein 4B via Workers AI | Reusable character reference sheet and approved photo references. |
 
-## Hackathon
+Kissa adapts the Apache-licensed AI Comic Factory panel workflow. The public SDXL service uses a shared free ZeroGPU allowance. Generation requires explicit permission to send approved visual story text to that service. Reference photos and original audio remain outside the public SDXL request. Identity continuity and source-image resolution depend on the renderer; the app provides individual redraw and comparison controls.
 
-Built by **Raghav Bhardwaj** for the **Call Family More** track of the Sarvam AI Year-End Hackathon 2026. The project serves friends and family equally.
+## Security and reliability
 
-The public website is deployed on Cloudflare Workers, with persistent cloud storage. An illustrated, printable keepsake gives friends and family a reason to revisit a conversation and make another call.
+| Protection | Implementation |
+| :--- | :--- |
+| Private memories | Server-created, HttpOnly browser sessions with hashed tokens, collection ownership and session-bound CSRF. |
+| Abuse prevention | Turnstile for story creation, per-network and per-collection limits, shared AI quota and per-panel generation limits. |
+| Original audio | Progressive saves, local pending-audio recovery, silent-audio handling and a five-minute total recording cap. |
+| Grounded content | Exact transcript caption validation and storyteller approval before rendering. |
+| Concurrent requests | Per-story locks and an AI queue, with state/revision checks before saving provider results. |
+| Printed QR continuity | Published snapshots survive story edits. Sharing revocation and story deletion remove public access. |
+| Secrets | Worker secret bindings; ignored `.dev.vars` and `backend/.env`; pre-commit and pre-push credential scans. |
 
-## Try a sample memory
+## Tech stack
 
-[The Steel Pot Sunday](https://kissa.raghav-sunday-dev.workers.dev/listen/3ade75025e4948d7ac3d214fc3d931e9cba575c39c7a4238af6489fe10fe0cd5) is a fictional, consented demo using synthetic recordings processed through the live Kissa pipeline. [Read it in Hindi](https://kissa.raghav-sunday-dev.workers.dev/listen/3ade75025e4948d7ac3d214fc3d931e9cba575c39c7a4238af6489fe10fe0cd5?language=hi-IN). Both versions play the same original demo recordings.
+| Layer | Stack |
+| :--- | :--- |
+| Web and UI | React 19, Vite, React Router, CSS |
+| Recording | Web Audio API, AudioWorklet, IndexedDB, 16 kHz PCM WAV |
+| Production backend | Cloudflare Workers, Durable Objects, SQLite storage |
+| AI and illustration | Seven Sarvam products, Hugging Face SDXL, Workers AI FLUX.2 Klein |
+| Export | html2canvas, jsPDF, QRCode, Mukta font |
+| Reference backend | Python 3.13, FastAPI, SQLite |
+| Verification | Node.js fixture tests, Playwright, Python unittest, pypdf, GitHub Actions |
 
-## How to use Kissa
+## Run locally
 
-1. Open Kissa and select **Start a memory** or a story prompt.
-2. Get the storyteller's consent, record a memory, and review the transcript.
-3. Answer or skip the follow-up questions, then create and approve the storyboard.
-4. Generate the comic illustration and optionally translate its title and caption.
-5. Create a listening QR with consent and download or print the comic.
+Use Node.js 24 and Python 3.13. From the repository root:
 
-Open **My memories** in the same browser to revisit or delete stories. **Collection access and recovery** lets you create a private recovery code to restore memories on another device or disconnect other sessions. Keep the code private; using it rotates the code and revokes earlier sessions. The public hackathon deployment has shared AI usage limits and a five-minute total recording limit per memory (including follow-up answers). The public deployment also enforces a daily memory-creation limit per network.
-
-## Development
-
-Production uses Cloudflare Workers and the SQLite-backed Durable Object in `cloudflare/worker.js`. The Python backend is a separate local reference implementation. Use Node.js 24 and Python 3.13.
-
-```sh
+```bash
 npm ci --prefix frontend
 npm run build --prefix frontend
 npx wrangler dev --var TURNSTILE_REQUIRED:no
 ```
 
-For real provider calls in local development, configure ignored `.dev.vars` with your own server-only credentials. Never put real secrets in `.env.example`, source code or Git. The Worker can be exercised offline with fixture tests; its enabled providers need appropriate Cloudflare and Sarvam credentials for live calls.
+The local Worker preview serves the React build and its same-origin API. Story creation protection is disabled explicitly for this local development command. Production keeps Turnstile enabled.
 
-```sh
-node scripts/test_comic_worker.mjs
+<details>
+<summary><strong>Provider configuration and deployment</strong></summary>
+
+For live calls, place your own credentials in the ignored `.dev.vars` file. Configure production credentials as Worker secrets with `wrangler secret put`:
+
+| Secret name | Purpose |
+| :--- | :--- |
+| `SARVAM_API_KEY` | Speech, chat, translation, Document AI and Dictate |
+| `SARVAM_VOICE_API_KEY` | Dedicated Voice Agent runtime authentication |
+| `COMIC_FACTORY_PUBLIC_HF_TOKEN` | Dedicated public SDXL inference credential |
+| `TURNSTILE_SITE_KEY` | Story creation challenge site key |
+| `TURNSTILE_SECRET` | Challenge verification credential |
+| `AUTH_SHARE_SECRET` | Stable encryption secret for active QR redisplay |
+
+The public Voice Agent identifiers and socket origin live in `wrangler.toml`. Keep the same `AUTH_SHARE_SECRET` across deployments and consult [the architecture notes](architecture.md) before rotating it. The optional private Comic Factory Space uses separate credentials when configured.
+
+```bash
+npm run build --prefix frontend
+npx wrangler deploy --dry-run
+npx wrangler deploy
+```
+
+Check `/api/health`, `/api/config`, `/api/labs/config`, the existing listening page and a consented synthetic memory after deployment. Live provider tests consume credits and run only when explicitly requested.
+
+</details>
+
+## Repository map
+
+```text
+Kissa/
+├── frontend/                 React app, artwork, book reader and browser tests
+│   ├── src/pages/            Recording, StoryFlow, ComicStudio, Listen, Labs
+│   ├── src/lib/              Audio capture, pending recovery and PDF export
+│   └── tests/                Playwright regression tests
+├── cloudflare/               Production Worker and model integration
+│   ├── worker.js             MemoryStore, sessions, media and published links
+│   ├── models.js             Sarvam and image provider adapters
+│   ├── labs.js               Document AI, Dictate and Voice Agent routes
+│   ├── comic.js              Grounded comic data and prompts
+│   ├── comicFactory.js        Panel layout and comic workflow helpers
+│   └── factoryRenderer.js     Hugging Face renderer adapter
+├── backend/                  Separate FastAPI reference implementation
+├── comic-factory-space/      Optional private Comic Factory renderer
+├── scripts/                  Fixture checks, secret scan and opt-in live tests
+├── .github/workflows/        Continuous integration
+└── wrangler.toml             Cloudflare production configuration
+```
+
+## Quality checks
+
+The latest maintenance release passed the seven Worker regression suites, five browser tests, eleven Python tests, the offline Cloudflare smoke flow, A5 PDF inspection and the frontend and Python dependency audits. Production checks confirmed the homepage, Labs, Turnstile configuration, signed Voice Agent issuance and original audio playback for the existing demo. A fresh full production story generation and physical microphone session were outside that maintenance check.
+
+<details>
+<summary><strong>Run the test suites</strong></summary>
+
+```bash
 node scripts/test_auth_security.mjs
+node scripts/test_comic_worker.mjs
 node scripts/test_release_hardening.mjs
 node scripts/test_recording_limit.mjs
 node scripts/test_factory_renderer.mjs
 node scripts/test_remaining_issues.mjs
 node scripts/test_labs.mjs
-cd frontend
-npx playwright install chromium
-npm run test:e2e
+python -m pip install -r backend/requirements.txt pypdf pip-audit
+python -m unittest discover -s backend/tests
+npm --prefix frontend exec -- playwright install chromium
+npm run test:e2e --prefix frontend
+python scripts/check_comic_pdf.py
+npm audit --prefix frontend --audit-level=moderate
+python -m pip_audit --requirement backend/requirements.txt
+python scripts/check_secrets.py HEAD
 ```
 
-For the separate Python implementation, install `backend/requirements.txt` and run `python -m unittest discover -s backend/tests` from the repository root. CI runs the build, fixture regression tests and dependency audits without real API keys.
+CI runs these checks without real provider credentials. See [the workflow](.github/workflows/checks.yml) and [progress tracker](progress-tracker.md) for the implementation and verification history.
 
-### Kissa Labs
+</details>
 
-Open [Kissa Labs](https://kissa.raghav-sunday-dev.workers.dev/labs) or `/labs` on a local Worker preview. Document AI and Dictate are enabled in production through `KISSA_LABS_ENABLED=yes` in `wrangler.toml`. They reuse the Worker’s `SARVAM_API_KEY` when making real calls and require explicit consent. Inputs and text previews are separate from saved memories. Document AI accepts one JPEG or PNG page per request. Dictate accepts a short audio file or records a 20-second correction. Review or copy the results from Labs before using them in a memory.
+## Author
 
-Kissa Story Guide is enabled in production using a committed Sarvam Voice Agent. It welcomes memories about friends or family, matches the storyteller's language and asks one grounded follow-up at a time. The public deployment identifiers and exact Sarvam `wss://` origin are supplied by `wrangler.toml`. Keep `SARVAM_VOICE_API_KEY` in Worker secrets (or ignored `.dev.vars` for local development). The browser receives a temporary socket URL through the session- and consent-checked proxy. The agent and browser impose a one-minute call limit. Guided conversations are separate from saved Kissa recordings and QR links. [Sarvam Voice Agents Web SDK](https://docs.sarvam.ai/voice-agents/deploy/sdks/web)
+**Raghav Bhardwaj** · Student developer and creator of Kissa
 
-Run `node scripts/test_labs.mjs` and `npm run test:e2e --prefix frontend` to verify the fixture flows without using credits.
+[GitHub](https://github.com/RAGHAV2405AR) · [LinkedIn](https://www.linkedin.com/in/raghav-bhardwaj-a89013318/) · [X](https://x.com/RAGHAVB24)
 
-### Deployment
+Kissa was built for **Call Family More** at the Sarvam AI Year-End Hackathon. Its storytelling experience is designed equally for friends and family.
 
-After testing, authenticate Wrangler against the intended account. Configure server secrets using `wrangler secret put` (including Sarvam, Turnstile, `AUTH_SHARE_SECRET` and the dedicated `COMIC_FACTORY_PUBLIC_HF_TOKEN`; see the authentication deployment instructions in `architecture.md`). Build and deploy via `npm run build --prefix frontend` followed by `npx wrangler deploy`. The production `TURNSTILE_REQUIRED` setting must remain enabled. Check `/api/health`, `/api/config` and a consented test memory after deployment. See `architecture.md` for the deployed design.
+## License
 
-### License
+Kissa's original code is available under the [MIT License](LICENSE). Adapted AI Comic Factory code, the bundled voice SDK and typography retain their respective licenses. See [third-party notices](THIRD_PARTY_NOTICES.md) and [AI Comic Factory license](AI-COMIC-FACTORY-LICENSE.md).
 
-Kissa's original code is MIT-licensed. Adapted third-party code and bundled fonts retain their existing licenses in `THIRD_PARTY_NOTICES.md`.
+<div align="center">
+  <strong>Every good story deserves to be remembered.</strong><br/>
+  <a href="https://kissa.raghav-sunday-dev.workers.dev/">Start your memory with Kissa</a>
+</div>
