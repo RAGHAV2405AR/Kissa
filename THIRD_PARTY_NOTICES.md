@@ -24,3 +24,5 @@ to Kissa's original code; third-party components retain their respective license
 ## Sarvam Voice Agents Web SDK
 
 `frontend/src/vendor/sarvam-voice/browser.mjs` bundles the browser entry point of `@sarvam/voice-agents-sdk` 0.0.42 under the MIT license. Its license is included alongside the bundle. The browser build uses native WebSocket and excludes the SDK's optional Node audio packages. The bundle can be reproduced with esbuild using `dist/browser.js` as the entry point and `--bundle --platform=browser --target=es2022 --format=esm --minify --legal-comments=eof`.
+
+Kissa patches that bundle to omit signed-session URLs and raw provider messages from console logs, wait for the server acknowledgement or greeting audio before reporting a connection, handle WebSocket promise errors, and avoid leaving a periodic send timer running after a call.

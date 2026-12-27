@@ -22,6 +22,10 @@ new_sqlite_classes = ["MemoryStore"]
 
 [vars]
 KISSA_LABS_ENABLED = "yes"
+SARVAM_VOICE_ORG_ID = "01a2a871-a367-7f01-ae0a-1bac2160d30e"
+SARVAM_VOICE_WORKSPACE_ID = "01a2a871-a36c-7723-8424-bd4449954335"
+SARVAM_VOICE_APP_ID = "kissaagent-cfc7adac-858b"
+SARVAM_VOICE_SOCKET_ORIGIN = "wss://apps.sarvam.ai"
 COMIC_FACTORY_PUBLIC = "yes"
 TURNSTILE_REQUIRED = "yes"
 SARVAM_DAILY_LIMIT = "120"

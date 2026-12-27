@@ -225,7 +225,7 @@ export default function App() {
   useEffect(() => { document.documentElement.lang = lang; localStorage.setItem('kissa-language', lang); }, [lang]);
   return <>
     <header><Link className="brand" to="/" aria-label="Kissa home"><span className="brand-mark" aria-hidden="true">•••</span>Kissa</Link>
-      <nav aria-label="Main navigation"><a href="/#about-us">{lang === 'en' ? 'About us' : 'हमारे बारे में'}</a><a href="/#how-it-works">{text.how}</a><NavLink to="/memories">{text.memories}</NavLink>
+      <nav aria-label="Main navigation"><a href="/#about-us">{lang === 'en' ? 'About us' : 'हमारे बारे में'}</a><a href="/#how-it-works">{text.how}</a><NavLink to="/memories">{text.memories}</NavLink><a href="/labs">{lang === 'en' ? 'Kissa Labs' : 'किस्सा लैब्स'}</a>
         <div className="languages"><button className={lang === 'en' ? 'selected' : ''} aria-pressed={lang === 'en'} onClick={() => setLang('en')}>English</button><span>/</span><button className={lang === 'hi' ? 'selected' : ''} aria-pressed={lang === 'hi'} onClick={() => setLang('hi')}>हिंदी</button></div>
       </nav>
     </header>

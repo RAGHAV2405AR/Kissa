@@ -181,18 +181,21 @@ function VoiceTool({ config, tr, micActive, onActive }) {
       ]);
       if (!mounted.current || generation !== attempt.current) return;
       current = new ConversationAgent({
-        apiKey: '', baseUrl: '/api/labs/', customHeaders: { 'X-Kissa-CSRF': session.csrf },
+        apiKey: '', baseUrl: '/api/labs/', customHeaders: { 'X-Kissa-CSRF': session.csrf, 'X-Kissa-Labs-Consent': 'yes' },
         config: { org_id: config.org, workspace_id: config.workspace, app_id: config.app, user_identifier: crypto.randomUUID(), user_identifier_type: 'custom', interaction_type: InteractionType.CALL, input_sample_rate: 16000, output_sample_rate: 16000 },
         audioInterface: new BrowserAudioInterface(),
         transcriptCallback: message => {
           if (mounted.current && agent.current === current && typeof message.content === 'string') setMessages(items => [...items.slice(-49), message]);
+        },
+        telemetryCallback: event => {
+          if (event.name === 'session_ended' && agent.current === current) void stop().catch(() => {});
         },
         endCallback: () => { if (agent.current === current) { void stop().catch(() => {}); } },
       });
       agent.current = current;
       await current.start();
       if (agent.current !== current || !mounted.current) { await current.stop(); return; }
-      if (!await current.waitForConnect(10)) throw new Error('Connection timed out');
+      if (!await current.waitForConnect(30)) throw new Error('Connection timed out');
       if (mounted.current && agent.current === current) { setState('connected'); timer.current = setTimeout(() => { void stop().catch(() => {}); }, 60000); }
     } catch {
       if (generation !== attempt.current || current && agent.current !== current) return;
