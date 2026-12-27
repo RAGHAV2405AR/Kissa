@@ -1,37 +1,6 @@
 import assert from 'node:assert/strict';
 import {comicPageGroups, comicPanelDimensions} from '../cloudflare/comicFactory.js';
-import {readFile} from 'node:fs/promises';
-import {pathToFileURL} from 'node:url';
-import {resolve} from 'node:path';
-const code=(await readFile('cloudflare/worker.js','utf8'))
-  .replace("import { DurableObject } from 'cloudflare:workers';","class DurableObject {}")
-  .replace("'./models.js'",JSON.stringify(pathToFileURL(resolve('cloudflare/models.js')).href))
-  .replace("'./labs.js'",JSON.stringify(pathToFileURL(resolve('cloudflare/labs.js')).href))
-  .replace("'./comic.js'",JSON.stringify(pathToFileURL(resolve('cloudflare/comic.js')).href));
-const {MemoryStore}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
-export function fixtureStore(){
-  const values=new Map();
-  const storage={
-    get:async key=>structuredClone(values.get(key)),
-    put:async (key,value)=>{for(const [k,v] of typeof key==='string'?[[key,value]]:Object.entries(key))values.set(k,structuredClone(v));},
-    list:async ({prefix})=>new Map([...values].filter(([k])=>k.startsWith(prefix))),
-    delete:async key=>{for(const k of Array.isArray(key)?key:[key])values.delete(k);},
-    transaction:async fn=>fn(storage)
-  };
-  const worker=new MemoryStore({storage},{AUTH_SHARE_SECRET:'test-only-share-encryption-key-with-32-bytes',SARVAM_API_KEY:'mock',AI:{},SARVAM_DAILY_LIMIT:'120',SARVAM_TOTAL_LIMIT:'600',IMAGE_DAILY_LIMIT:'30',IMAGE_TOTAL_LIMIT:'120'});
-  return {worker,storage,values};
-}
-export async function fixtureClient(worker, legacy=null, origin='http://local', headers={}) {
-  const response=await worker.fetch(new Request(origin+'/api/session',{headers:{...headers,...(legacy?{cookie:'kissa_collection='+legacy}:{})}}));
-  assert.equal(response.status,200);
-  let cookie=response.headers.get('set-cookie').split(';')[0];
-  let csrf=(await response.json()).data.csrf;
-  return {get cookie(){return cookie;},get csrf(){return csrf;},async send(path,method='GET',body,extra={}){
-    const result=await worker.fetch(new Request(origin+path,{method,headers:{...headers,cookie,Origin:origin,'X-Kissa-CSRF':csrf,...extra},body}));
-    if(result.headers.get('set-cookie'))cookie=result.headers.get('set-cookie').split(';')[0];
-    return result;
-  }};
-}
+import {fixtureStore,fixtureClient} from './worker_fixture.mjs';
 const {worker,storage}=fixtureStore();
 const clipId=crypto.randomUUID(),storyId=crypto.randomUUID().replaceAll('-',''),owner='a'.repeat(64);
 const text='We boarded a train. We watched the sunset.';
@@ -45,7 +14,6 @@ await storage.put(`collection:${owner}:${storyId}`,storyId);
 const client=await fixtureClient(worker,owner);
 let calls=0,shouldFail=true;
 worker.models.bookImage=async()=>{calls++;if(shouldFail)throw new Error('provider failure');return {mime:'image/jpeg',buffer:new Uint8Array([255,216,255,0,0,0,0,0,0,0,0,0]).buffer};};
-const url='http://local/api/stories/'+storyId;
 async function request(path='',method='GET',body){
   const response=await client.send('/api/stories/'+storyId+path,method,body?JSON.stringify(body):undefined,{'Content-Type':'application/json'});
   return {status:response.status,body:await response.json()};

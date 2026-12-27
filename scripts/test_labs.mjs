@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fixtureStore, fixtureClient } from './test_comic_worker.mjs';
+import { fixtureStore, fixtureClient } from './worker_fixture.mjs';
 
 const { worker } = fixtureStore();
 const owner = await fixtureClient(worker);
@@ -46,7 +46,14 @@ try {
   assert.deepEqual((await (await owner.send(root + 'config')).json()).data.voice, {org:'org', workspace:'workspace', app:'app'});
   assert.equal((await owner.send(voicePath, 'GET', undefined, {'X-Kissa-CSRF':'wrong'})).status, 403);
   assert.equal((await owner.send(voicePath)).status, 400);
+  assert.equal((await owner.send(root+'orgs/org/workspaces/workspace/apps/other/url', 'GET', undefined, {'X-Kissa-Labs-Consent':'yes'})).status, 404);
+  assert.equal(calls.length, 0);
   assert.equal((await (await owner.send(voicePath, 'GET', undefined, {'X-Kissa-Labs-Consent':'yes'})).json()).reference_id, 'test-ref');
+  worker.env.SARVAM_API_KEY = '';
+  assert.equal((await send('dictate', 'audio/wav')).status, 503);
+  assert.equal((await send('document', 'image/jpeg')).status, 503);
+  assert.equal(calls.length, 1);
+  worker.env.SARVAM_API_KEY = 'mock';
   const doc = await send('document', 'image/jpeg'); assert.equal(doc.status, 202);
   const { handle } = (await doc.json()).data;
   const headers = { 'X-Kissa-Labs-Job': handle };

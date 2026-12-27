@@ -55,8 +55,9 @@ export async function labsRoute({ request, action, env, owner, store, readBounde
   if (method === 'GET' && action === 'voice') {
     if (!voice || !csrf) fail(403, 'The Voice Agent is unavailable.');
     if (request.headers.get('X-Kissa-Labs-Consent') !== 'yes') fail(400, 'Consent is required to start a voice conversation.');
-    await limit('voice');
     const path = `orgs/${voice.org}/workspaces/${voice.workspace}/apps/${voice.app}/url`;
+    if (new URL(request.url).pathname !== '/api/labs/' + path) fail(404, 'Voice Agent not found.');
+    await limit('voice');
     const data = await provider(VOICE_PATH + path + '?interaction_type=call', env.SARVAM_VOICE_API_KEY, {}, true);
     let socket;
     try { socket = new URL(data.url); } catch { fail(502, 'Sarvam returned an invalid voice session.'); }
@@ -66,6 +67,7 @@ export async function labsRoute({ request, action, env, owner, store, readBounde
 
   const jobKey = `labs:document:${owner}`;
   if (method === 'GET' && action === 'document') {
+    if (!env.SARVAM_API_KEY) fail(503, 'Sarvam Labs is not configured.');
     const job = await store.get(jobKey);
     if (!job || job.handle !== request.headers.get('X-Kissa-Labs-Job') || job.expires <= Date.now()) fail(404, 'No recent document job was found.');
     await limit('poll');
@@ -77,6 +79,7 @@ export async function labsRoute({ request, action, env, owner, store, readBounde
   }
 
   if (method !== 'POST' || !['dictate', 'document'].includes(action)) fail(404, 'Not found.');
+  if (!env.SARVAM_API_KEY) fail(503, 'Sarvam Labs is not configured.');
   if (request.headers.get('X-Kissa-Labs-Consent') !== 'yes') fail(400, 'Consent is required to send this media to Sarvam.');
   const bytes = await readBounded(request, MAX_UPLOAD);
   if (!bytes.byteLength) fail(422, 'Choose a file or record some audio.');

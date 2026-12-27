@@ -110,10 +110,12 @@ For real provider calls in local development, configure ignored `.dev.vars` with
 
 ```sh
 node scripts/test_comic_worker.mjs
+node scripts/test_auth_security.mjs
 node scripts/test_release_hardening.mjs
 node scripts/test_recording_limit.mjs
 node scripts/test_factory_renderer.mjs
 node scripts/test_remaining_issues.mjs
+node scripts/test_labs.mjs
 cd frontend
 npx playwright install chromium
 npm run test:e2e

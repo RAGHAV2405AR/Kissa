@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fixtureStore,fixtureClient} from './test_comic_worker.mjs';
+import {fixtureStore,fixtureClient} from './worker_fixture.mjs';
 import {Models} from '../cloudflare/models.js';
 const {worker,storage}=fixtureStore();
 function wav(seconds,silent=true){
