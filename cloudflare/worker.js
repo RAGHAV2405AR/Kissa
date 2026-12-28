@@ -248,6 +248,18 @@ export class MemoryStore extends DurableObject {
     Object.assign(story,fresh);
     return result;
   }
+  async reviewScenes(story,panels,lease) {
+    if(this.env.PRISM_SCENE_REVIEW!=='yes')return [];
+    const candidates=panels.filter(panel=>panel.scene.trim()!==panel.caption.trim());
+    if(!candidates.length)return [];
+    const clips=transcriptContext(story);
+    try {
+      return await this.inference(story,lease,()=>this.models.reviewScenes(clips,candidates,story.details||{characters:[],place:'',period:''}));
+    }catch(err){
+      if(err instanceof ApiError)throw err;
+      fail(err instanceof ProviderError?err.status:502,'Scene review is temporarily unavailable. Try again.');
+    }
+  }
   isEmptyDraft(story) {
     return !story.clips.length&&!story.board&&!story.token&&!story.share_cipher&&!story.share_hashes?.length&&!story.share_tokens?.length&&!story.followups.length&&
       !story.details?.place&&!story.details?.period&&!story.details?.characters?.some(person=>Object.values(person).some(Boolean))&&!Object.keys(story.photos||{}).length;
@@ -496,7 +508,8 @@ export class MemoryStore extends DurableObject {
           return this.route(story,parts.slice(3),request,lease);
         });
         const [section,action,subaction]=parts.slice(3);
-        const ai=method==='POST'&&(section==='followup'||section==='storyboard'||section==='clips'&&subaction==='transcribe'||section==='followups'&&subaction==='voice'||section==='comic'&&['generate','translate'].includes(action));
+        const ai=method==='POST'&&(section==='followup'||section==='storyboard'||section==='approve'||section==='clips'&&subaction==='transcribe'||section==='followups'&&subaction==='voice'||section==='comic'&&['generate','translate'].includes(action))
+          ||method==='PATCH'&&section==='comic'&&action==='panel';
         response=await (ai?this.serial('ai:'+sid,route):route());
       }
       return session.upgrade?setSession(response,session.token,request):response;
@@ -772,6 +785,10 @@ export class MemoryStore extends DurableObject {
     if(section==='approve'&&method==='POST'){
       const next=validateApproval(story,await jsonBody(request));
       const prior=currentBoard(story);
+      const changed=next.panels.map((panel,index)=>({...panel,index}))
+        .filter(({index})=>!prior.approved||JSON.stringify(next.panels[index])!==JSON.stringify(prior.panels[index]));
+      const flagged=await this.reviewScenes(story,changed,lease);
+      if(flagged.length)return ok({scene_review:{flagged}});
       if(prior.title!==next.title||JSON.stringify(prior.panels)!==JSON.stringify(next.panels))await this.invalidate(story);
       story.board={...next,revision:String(story.version)};
       await this.save(story);return ok(story.board);
@@ -900,6 +917,8 @@ export class MemoryStore extends DurableObject {
       const candidate={...board,panels:board.panels.map((panel,i)=>i===index?next:panel)};
       const validated=validateApproval(story,candidate);
       if(JSON.stringify(validated.panels[index])!==JSON.stringify(old)){
+        const flagged=await this.reviewScenes(story,[{...validated.panels[index],index}],lease);
+        if(flagged.length)fail(422,'Scene review flagged unsupported details. Edit the illustration notes to match the transcript.');
         if(story.token)await this.snapshotShare(story);
         story.token=null;
         await this.store.delete([panelKey(story.id,index),panelKey(story.id,index)+':previous']);delete (story.panel_art||{})[index];delete (story.panel_previous||{})[index];
