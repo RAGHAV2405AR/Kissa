@@ -79,3 +79,20 @@ try{
   assert.equal(calls.filter(call=>call.endsWith('/start')).length,1);
 }finally{globalThis.fetch=restore;}
 console.log('Content Studio consent, signed upload, preset voice, job reuse, polling, owner-only audio and QR preservation passed.');
+
+const shared=fixtureStore();
+shared.worker.env.CONTENT_STUDIO_RECAP='yes';
+let submitted=0;
+shared.worker.models.recapNarration=async()=>wav;
+shared.worker.models.dubRecap=async()=>{submitted++;return 'dub_'+submitted;};
+for(let index=0;index<4;index++){
+  const ownerId=String(index+1).repeat(64);
+  const storyId=String(index+1).repeat(32);
+  await shared.storage.put('story:'+storyId,{...story,id:storyId,owner:ownerId,token:null});
+  await shared.storage.put(`collection:${ownerId}:${storyId}`,storyId);
+  const account=await fixtureClient(shared.worker,ownerId);
+  const result=await account.send(`/api/stories/${storyId}/comic/recap`,'POST',JSON.stringify({language:'hi-IN',consent:true}),{'Content-Type':'application/json'});
+  assert.equal(result.status,index<3?200:429);
+}
+assert.equal(submitted,3);
+console.log('The fourth dubbed recap across four different collections was blocked before provider submission.');
