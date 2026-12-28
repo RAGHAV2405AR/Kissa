@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { labsRoute, labsVoiceOrigin } from './labs.js';
 import { Models, ProviderError, languages, imageMime } from './models.js';
-import { BOOK_FORMAT, MAX_PANELS, bookDetails } from './comic.js';
+import { bookDetails } from './comic.js';
+import { BOOK_FORMAT, MAX_PANELS, MAX_PANEL_CAPTION, PANELS_PER_PAGE, isPanelBook } from './comicFactory.js';
 
 const STORY_ID = /^[a-f0-9]{32}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -34,7 +35,8 @@ const error = (status, message) => Response.json({ ok: false, error: message }, 
 const randomId = () => crypto.randomUUID().replaceAll('-', '');
 const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2,'0')).join('');
 const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
-const digest = async value => hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))));
+const contentDigest = async bytes => hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+const digest = value => contentDigest(new TextEncoder().encode(value));
 const csrfFor = token => digest('kissa-csrf:'+token);
 function sessionCookieName(request) {
   return new URL(request.url).protocol==='https:'?'__Host-kissa_session':'kissa_session';
@@ -125,16 +127,24 @@ function excerptsFor(clips) {
   for(const clip of clips) {
     for(const sentence of clip.text.matchAll(/[^.!?।！？\n]+[.!?।！？]*/g)) {
       const words=[...sentence[0].matchAll(/\S+/g)];
-      for(let i=0;i<words.length;i+=24) {
-        const batch=words.slice(i,i+24);
-        const start=sentence.index+batch[0].index;
-        const end=Math.min(start+500,sentence.index+batch.at(-1).index+batch.at(-1)[0].length);
-        const caption=clip.text.slice(start,end).trimEnd();
-        if(caption.trim()) result.push({clip_id:clip.id,caption,source_start:start,source_end:start+caption.length});
+      for(let first=0;first<words.length;){
+        const start=words[first].index;
+        let last=first;
+        while(last+1<words.length&&words[last+1].index+words[last+1][0].length-start<=MAX_PANEL_CAPTION)last++;
+        const end=words[last].index+words[last][0].length;
+        const caption=sentence[0].slice(start,end);
+        if(caption.length<=MAX_PANEL_CAPTION&&/[\p{L}\p{N}]/u.test(caption)){
+          const source_start=sentence.index+start;
+          result.push({clip_id:clip.id,caption,source_start,source_end:source_start+caption.length});
+        }
+        first=last+1;
       }
     }
   }
-  const chosen=result.length>MAX_PANELS ? Array.from({length:MAX_PANELS},(_,i)=>result[Math.round(i*(result.length-1)/(MAX_PANELS-1))]) : result;
+  // Once four full pages are possible, use a fifth only when it can also be filled.
+  const count=result.length<MAX_PANELS-PANELS_PER_PAGE
+    ? result.length : Math.min(MAX_PANELS,Math.floor(result.length/PANELS_PER_PAGE)*PANELS_PER_PAGE);
+  const chosen=count===result.length ? result : Array.from({length:count},(_,i)=>result[Math.round(i*(result.length-1)/(count-1))]);
   return chosen.map((item,i)=>({...item,excerpt_id:i+1}));
 }
 function validateApproval(story, body) {
@@ -142,12 +152,12 @@ function validateApproval(story, body) {
   if (!saved || body.revision!==String(story.version)) fail(409,'Transcript changed. Generate a new storyboard.');
   if(story.followups.some(q=>q.status==='pending')) fail(409,'Answer or skip the current question first.');
   const title=textField(body.title,100).trim();
-  const maximum=saved.format===BOOK_FORMAT?MAX_PANELS:1;
+  const maximum=saved.format===BOOK_FORMAT?MAX_PANELS:isPanelBook(saved.format)?8:1;
   if(!title||!Array.isArray(body.panels)||!body.panels.length||body.panels.length>maximum)fail(422,'Provide a title and valid comic panels.');
   const sources=transcriptContext(story);
   let previous=null;
   const panels=body.panels.map(panel=>{
-    const caption=textField(panel.caption,500),scene=textField(panel.scene,800);
+    const caption=textField(panel.caption,saved.format===BOOK_FORMAT?MAX_PANEL_CAPTION:500),scene=textField(panel.scene,800);
     const source=sources.find(c=>c.id===panel.clip_id);
     if(!source||!caption.trim()||!scene.trim())fail(400,'Select an exact caption from the transcript.');
     const start=panel.source_start??source.text.indexOf(caption),end=start+caption.length;
@@ -205,7 +215,7 @@ export class MemoryStore extends DurableObject {
   constructor(ctx,env) {
     super(ctx,env);
     this.store=ctx.storage; this.env=env; this.locks=new Map();
-    this.models=new Models(env,kind=>this.reserve(kind));
+    this.models=new Models(env,(kind,provider)=>this.reserve(kind,provider));
   }
   async acquire(key) {
     const previous=this.locks.get(key)||Promise.resolve();
@@ -262,13 +272,13 @@ export class MemoryStore extends DurableObject {
     }
     if(await this.store.get('story-count')||(await this.store.list({prefix:'session:',limit:1})).size)await this.store.setAlarm(now+3600000);
   }
-  async reserve(kind) {
+  async reserve(kind,provider) {
     const dailyLimit=Number(this.env[kind==='sarvam'?'SARVAM_DAILY_LIMIT':'IMAGE_DAILY_LIMIT']);
     const totalLimit=Number(this.env[kind==='sarvam'?'SARVAM_TOTAL_LIMIT':'IMAGE_TOTAL_LIMIT']);
     if(!Number.isInteger(dailyLimit)||!Number.isInteger(totalLimit)||dailyLimit<=0||totalLimit<=0)
       fail(503,'Provider budget is unavailable.');
     const day=new Date().toISOString().slice(0,10);
-    const dailyKey=`quota:${kind}:daily`,totalKey=`quota:${kind}:total`,rejectedKey=`quota:${kind}:rejected`;
+    const dailyKey=`quota:${kind}:daily`,totalKey=`quota:${kind}:total`,rejectedKey=provider?`quota:${kind}:rejected:${provider}`:`quota:${kind}:rejected`;
     await this.store.transaction(async tx=>{
       const rejected=await tx.get(rejectedKey);
       if(rejected?.day===day&&(rejected.count>=dailyLimit||rejected.cooldown>Date.now()))fail(429,'The provider is temporarily unavailable. Try again later.');
@@ -615,7 +625,7 @@ export class MemoryStore extends DurableObject {
     return ok(null);
   }
   comicState(story,request) {
-    const b=approved(story),url=new URL(request.url).origin,modern=b.format===BOOK_FORMAT;
+    const b=approved(story),url=new URL(request.url).origin,modern=isPanelBook(b.format);
     const panel_art=b.panels.map((_,i)=>story.panel_art?.[i]||null);
     return {...b,art_ready:modern?panel_art.every(Boolean):!!story.art,art_version:story.art?.version||story.attempts,provider_ready:modern?this.models.bookProviderReady(Boolean(Object.keys(story.photos||{}).length)):!!this.env.AI,
       image_provider:modern?this.models.bookProvider(Boolean(Object.keys(story.photos||{}).length)):'workers-ai-flux',
@@ -626,7 +636,7 @@ export class MemoryStore extends DurableObject {
   }
   translations(story) {
     const board=currentBoard(story);
-    return Object.entries(story.translations).filter(([,v])=>v.title!=null&&(board?.format===BOOK_FORMAT?board.panels.every((_,i)=>v.captions?.[i]!=null):v.caption!=null))
+    return Object.entries(story.translations).filter(([,v])=>v.title!=null&&(isPanelBook(board?.format)?board.panels.every((_,i)=>v.captions?.[i]!=null):v.caption!=null))
       .map(([language,v])=>({language,label:languages[language],title:v.title,caption:v.caption??v.captions?.join(' '),captions:v.captions}));
   }
   async snapshotShare(story) {
@@ -855,7 +865,7 @@ export class MemoryStore extends DurableObject {
     const board=approved(story),method=request.method;
     if(!action&&method==='GET')return ok(this.comicState(story,request));
     if(action==='art'&&method==='GET'){
-      if(board.format===BOOK_FORMAT){
+      if(isPanelBook(board.format)){
         const index=indexValue===undefined?0:Number(indexValue);
         if(!Number.isInteger(index)||index<0||index>=board.panels.length||!story.panel_art?.[index])fail(404,'Illustration not found.');
         return media(await this.store.get(panelKey(story.id,index)),story.panel_art[index].mime);
@@ -864,13 +874,13 @@ export class MemoryStore extends DurableObject {
       return media(await this.store.get(artKey(story.id)),story.art.mime);
     }
     if(action==='previous'&&['GET','HEAD'].includes(method)){
-      const modern=board.format===BOOK_FORMAT,index=Number(indexValue);
+      const modern=isPanelBook(board.format),index=Number(indexValue);
       const prior=modern?story.panel_previous?.[index]:story.art_previous;
       if(!prior)fail(404,'Previous illustration not found.');
       return media(await this.store.get(modern?panelKey(story.id,index)+':previous':artKey(story.id)+':previous'),prior.mime,request);
     }
     if(action==='restore'&&method==='POST'){
-      const modern=board.format===BOOK_FORMAT,index=Number(indexValue);
+      const modern=isPanelBook(board.format),index=Number(indexValue);
       if(modern&&(!Number.isInteger(index)||index<0||index>=board.panels.length))fail(422,'Choose a valid panel.');
       const current=modern?story.panel_art?.[index]:story.art,prior=modern?story.panel_previous?.[index]:story.art_previous;
       if(!current||!prior)fail(404,'Previous illustration not found.');
@@ -882,7 +892,7 @@ export class MemoryStore extends DurableObject {
       await this.save(story,{[key]:priorBytes,[previousKey]:currentBytes});
       return ok(this.comicState(story,request));
     }
-    if(action==='panel'&&method==='PATCH'&&board.format===BOOK_FORMAT){
+    if(action==='panel'&&method==='PATCH'&&isPanelBook(board.format)){
       const index=Number(indexValue);
       if(!Number.isInteger(index)||index<0||index>=board.panels.length)fail(422,'Choose a valid panel.');
       const input=await jsonBody(request),old=board.panels[index];
@@ -900,7 +910,7 @@ export class MemoryStore extends DurableObject {
     if(action==='generate'&&method==='POST'){
       const input=await jsonBody(request);
       if(input.redraw!==undefined&&typeof input.redraw!=='boolean')fail(422,'Invalid redraw value.');
-      if(board.format===BOOK_FORMAT){
+      if(isPanelBook(board.format)){
         const index=input.panel;
         if(!Number.isInteger(index)||index<0||index>=board.panels.length)fail(422,'Choose a valid panel.');
         const prior=story.panel_art?.[index];
@@ -914,7 +924,7 @@ export class MemoryStore extends DurableObject {
         let result;
         if(this.models.bookProvider(references.length>0)==='comic-factory-public-sdxl'){
           if(input.consent_public!==true)fail(400,'Consent to the public SDXL service is required.');
-          result=await this.inference(story,lease,()=>this.models.publicBookImage(board,board.panels[index],details,index,story.id,story.panel_attempts?.[index]||0));
+          result=await this.inference(story,lease,()=>this.models.publicBookImage(board,board.panels[index],details,index));
         }else{
           const referenceKey=panelKey(story.id,'reference');
           let buffer=await this.store.get(referenceKey);
@@ -926,9 +936,16 @@ export class MemoryStore extends DurableObject {
           const panelReferences=references.length<4?[anchor,...references]:[anchor];
           result=await this.inference(story,lease,()=>this.models.bookImage(board,board.panels[index],details,index,panelReferences));
         }
+        const content_hash=await contentDigest(result.buffer);
+        for(const [otherIndex,art] of Object.entries(story.panel_art||{})){
+          if(!art)continue;
+          const existing=art.content_hash?null:await this.store.get(panelKey(story.id,otherIndex));
+          const existingHash=art.content_hash||(existing&&await contentDigest(existing));
+          if(existingHash===content_hash)fail(502,'The image provider repeated an illustration. Retry this scene for new artwork.');
+        }
         const attempts=(story.panel_attempts?.[index]||prior?.attempts||0)+1;
         story.panel_attempts={...(story.panel_attempts||{}),[index]:attempts};
-        story.panel_art={...(story.panel_art||{}),[index]:{mime:result.mime,attempts,provider:result.provider||'workers-ai-flux',version:randomId()}};
+        story.panel_art={...(story.panel_art||{}),[index]:{mime:result.mime,attempts,provider:result.provider||'workers-ai-flux',version:randomId(),content_hash}};
         const key=panelKey(story.id,index),updates={[key]:result.buffer};
         if(prior){const bytes=await this.store.get(key);if(bytes){story.panel_previous={...(story.panel_previous||{}),[index]:prior};updates[key+':previous']=bytes;}}
         await this.save(story,updates);
@@ -955,7 +972,7 @@ export class MemoryStore extends DurableObject {
         story.translations[language]=translated;await this.save(story);
       }
       translate=translate.bind(this);
-      if(board.format===BOOK_FORMAT){
+      if(isPanelBook(board.format)){
         if(translated.title==null)await translate(board.title,'title');
         translated.captions=translated.captions||[];
         for(let i=0;i<board.panels.length;i++)if(translated.captions[i]==null){

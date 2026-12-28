@@ -34,6 +34,9 @@ model.structured=async()=>({title:'Tea with friends',scenes:[{excerpt_id:1,scene
 const excerpts=[{excerpt_id:1,caption:'We drank tea.',clip_id:'one',source_start:0,source_end:13},{excerpt_id:2,caption:'We went home.',clip_id:'one',source_start:14,source_end:27}];
 const board=await model.storyboard([{text:'We drank tea. We went home.'}],excerpts,{});
 assert.equal(board.panels.length,2);assert.equal(board.panels[1].scene,excerpts[1].caption);assert.equal(board.generation_mode,'partial');
+model.structured=async()=>({title:'Tea with friends',scenes:[{excerpt_id:1,scene:'Friends sitting.'},{excerpt_id:2,scene:'friends sitting!'}]});
+const repeated=await model.storyboard([{text:'We drank tea. We went home.'}],excerpts,{});
+assert.deepEqual(repeated.panels.map(panel=>panel.scene),excerpts.map(excerpt=>excerpt.caption));
 worker.env.TURNSTILE_REQUIRED='yes';worker.env.TURNSTILE_SECRET='mock';worker.env.TURNSTILE_SITE_KEY='mock-site';
 let verified=0;
 const oldFetch=globalThis.fetch;

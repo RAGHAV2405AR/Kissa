@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { request, messageFor } from '../api';
 import CharacterDetails from './CharacterDetails';
+import { BOOK_FORMAT, MAX_PANEL_CAPTION, PANELS_PER_PAGE } from '../../../cloudflare/comicFactory.js';
 
 const copy = {
   en: {
@@ -184,6 +185,10 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
       setEditing(true);
     })}>{busy ? text.wait : text.generate}</button> : <>
       <p>{text.review}</p>
+      {board.format===BOOK_FORMAT&&<p className="clip-note">{tr(
+        `${board.panels.length} scenes · ${Math.ceil(board.panels.length/PANELS_PER_PAGE)} reading pages. Use at least 16 story moments for a four-page comic.`,
+        `${board.panels.length} दृश्य · कहानी के ${Math.ceil(board.panels.length/PANELS_PER_PAGE)} पन्ने। चार पन्नों की कॉमिक के लिए कम से कम 16 घटनाएँ साझा करें।`
+      )}</p>}
       {['fallback', 'partial'].includes(board.generation_mode) && <p role="status" className="clip-note">{text.fallback}</p>}
       <div className="panel storyboard-title">
         <label>{text.titleLabel}<input disabled={!editing || locked} value={board.title} onChange={event => editBoard({ ...board, title: event.target.value })}/></label>
@@ -198,7 +203,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
             const source = clips.find(clip => clip.id === panel.clip_id);
             return source?.transcript_edited ?? source?.transcript_raw ?? '';
           })()}</p>}
-          <label>{text.caption}<textarea rows={3} disabled={!editing || locked} value={panel.caption} onChange={event => updatePanel(index, 'caption', event.target.value)}/></label>
+          <label>{text.caption}<textarea rows={3} maxLength={board.format===BOOK_FORMAT?MAX_PANEL_CAPTION:500} disabled={!editing || locked} value={panel.caption} onChange={event => updatePanel(index, 'caption', event.target.value)}/></label>
           <label>{text.scene}<textarea rows={4} disabled={!editing || locked} value={panel.scene} onChange={event => updatePanel(index, 'scene', event.target.value)}/></label>
         </article>)}
       </div>

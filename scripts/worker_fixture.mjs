@@ -6,7 +6,8 @@ const code=(await readFile('cloudflare/worker.js','utf8'))
   .replace("import { DurableObject } from 'cloudflare:workers';","class DurableObject {}")
   .replace("'./models.js'",JSON.stringify(pathToFileURL(resolve('cloudflare/models.js')).href))
   .replace("'./labs.js'",JSON.stringify(pathToFileURL(resolve('cloudflare/labs.js')).href))
-  .replace("'./comic.js'",JSON.stringify(pathToFileURL(resolve('cloudflare/comic.js')).href));
+  .replace("'./comic.js'",JSON.stringify(pathToFileURL(resolve('cloudflare/comic.js')).href))
+  .replace("'./comicFactory.js'",JSON.stringify(pathToFileURL(resolve('cloudflare/comicFactory.js')).href));
 const {MemoryStore}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 export function fixtureStore(){
   const values=new Map();

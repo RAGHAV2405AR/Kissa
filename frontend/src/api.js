@@ -47,6 +47,7 @@ export function messageFor(error, lang = document.documentElement.lang) {
     [/answer or skip|follow-up.*completed/i, 'मौजूदा सवाल का जवाब दें या उसे छोड़ें।'],
     [/consent|permission/i, 'आगे बढ़ने के लिए अनुमति ज़रूरी है।'],
     [/photo|jpeg|png/i, 'एक मान्य छोटी फोटो चुनें और फिर प्रयास करें।'],
+    [/repeated an illustration/i, 'चित्र सेवा ने वही चित्र दोबारा भेजा। इस दृश्य के लिए फिर से प्रयास करें।'],
     [/SDXL|Comic Factory|illustration/i, 'चित्र बनाने की सेवा उपलब्ध नहीं है। बाद में प्रयास करें।'],
     [/Sarvam|provider|translation/i, 'एआई सेवा अभी उपलब्ध नहीं है। फिर प्रयास करें।'],
   ];

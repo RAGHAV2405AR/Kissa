@@ -2,15 +2,32 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 const sid='1'.repeat(32),clip='2'.repeat(8)+'-2222-4222-8222-'+'2'.repeat(12),question='q1';
-const original='We visited a park. We enjoyed the afternoon.';
+const captions=[
+  'We met at the park gate.','We bought two cups of tea.','We sat beneath a neem tree.','We watched a kite overhead.',
+  'Meera spotted a small turtle.','We walked around the pond.','We crossed the wooden bridge.','We found a bench by the water.',
+  'Clouds gathered in the west.','The first drops hit the pond.','We hurried to the gazebo.','We finished our tea inside.',
+  'We listened to rain on the roof.','The rain eased before sunset.','We watched a rainbow appear.','We took a photo of the sky.',
+  'We returned to the front gate.','We stopped for fresh samosas.','We walked toward home.','We planned another park visit.',
+];
+const hindiCaptions=[
+  'हम पार्क के गेट पर मिले।','हमने दो कप चाय ली।','हम नीम के पेड़ के नीचे बैठे।','हमने ऊपर एक पतंग देखी।',
+  'मीरा ने एक छोटा कछुआ देखा।','हम तालाब के चारों ओर चले।','हमने लकड़ी का पुल पार किया।','पानी के पास एक बेंच मिली।',
+  'पश्चिम में बादल छा गए।','पहली बूँदें तालाब में गिरीं।','हम दौड़कर मंडप में पहुँचे।','हमने अंदर चाय खत्म की।',
+  'हमने छत पर बारिश की आवाज़ सुनी।','सूर्यास्त से पहले बारिश थम गई।','हमने इंद्रधनुष देखा।','हमने आसमान की तस्वीर ली।',
+  'हम मुख्य गेट पर लौट आए।','हम गरम समोसे लेने रुके।','हम घर की ओर चल पड़े।','हमने फिर पार्क आने की योजना बनाई।',
+];
+const original=captions.join(' ');
 
 async function fixture(page,{completed=false}={}){
-  let transcript=original,asked=completed,answered=completed,board=null,art=[null,null],previous=[null,null],details={characters:[],place:'',period:''},published=false;
-  const counts=[0,0];
+  let transcript=original,asked=completed,answered=completed,board=null,details={characters:[],place:'',period:''},published=false,paused=false;
+  const art=captions.map(()=>null),previous=captions.map(()=>null),counts=captions.map(()=>0);
   const questions=()=>asked?[{id:question,position:0,question:'What did you see?',language:'en',start_position:1,status:answered?'skipped':'pending',has_audio:false}]:[];
   const recording=()=>({id:clip,position:0,duration_ms:2000,question_id:null,transcript_raw:original,transcript_edited:transcript,partial_transcript:transcript,clip_ids:[clip],pending_clips:[]});
-  const format=()=>({title:'A day at the park',revision:'1',approved:false,format:'a5-v2',generation_mode:'sarvam',panels:[{clip_id:clip,caption:'We visited a park.',scene:'Park entrance',source_start:0,source_end:18},{clip_id:clip,caption:'We enjoyed the afternoon.',scene:'Friends sitting in a park',source_start:19,source_end:44}]});
-  const comic=()=>({...board,panel_art:art,panel_previous:previous,panel_attempts:counts,art_ready:art.every(Boolean),provider_ready:true,image_provider:'workers-ai-flux',translation_ready:true,translation_languages:{'hi-IN':'Hindi'},translations:[{language:'hi-IN',title:'पार्क में एक दिन',captions:['हम पार्क गए।','हमने दोपहर का आनंद लिया।']}],token:published?'a'.repeat(64):null,listen_url:published?'http://127.0.0.1:4175/listen/'+'a'.repeat(64):null});
+  const format=()=>({title:'A day at the park',revision:'1',approved:false,format:'a5-v3',generation_mode:'sarvam',panels:captions.map(caption=>{
+    const start=original.indexOf(caption);
+    return {clip_id:clip,caption,scene:caption,source_start:start,source_end:start+caption.length};
+  })});
+  const comic=()=>({...board,panel_art:art,panel_previous:previous,panel_attempts:counts,art_ready:art.every(Boolean),provider_ready:true,image_provider:'workers-ai-flux',translation_ready:true,translation_languages:{'hi-IN':'Hindi'},translations:[{language:'hi-IN',title:'पार्क में एक दिन',captions:hindiCaptions}],token:published?'a'.repeat(64):null,listen_url:published?'http://127.0.0.1:4175/listen/'+'a'.repeat(64):null});
   await page.route('**/api/**',async route=>{
     const {pathname}=new URL(route.request().url()); const method=route.request().method(),data=route.request().postDataJSON?.()||{};
     const reply=(value,status=200)=>route.fulfill({status,json:{ok:status<400,...(status<400?{data:value}:{error:value})}});
@@ -29,12 +46,17 @@ async function fixture(page,{completed=false}={}){
     if(path==='/storyboard'){if(method==='POST')board=format();if(method==='PATCH')board={...board,...data};return reply(board);}
     if(path==='/approve'){board={...board,...data,approved:true};return reply(board);}
     if(path==='/comic')return reply(comic());
-    if(path==='/comic/generate'){const i=data.panel;previous[i]=art[i];counts[i]++;art[i]={version:String(counts[i]),mime:'image/webp',attempts:counts[i]};return reply(comic());}
+    if(path==='/comic/generate'){
+      const i=data.panel;
+      if(i===10&&!paused){paused=true;return reply('The shared AI generation limit has been reached. Please try again later.',429);}
+      if(art[i]&&!data.redraw)return reply('Client tried to regenerate a completed panel.',409);
+      previous[i]=art[i];counts[i]++;art[i]={version:String(counts[i]),mime:'image/webp',attempts:counts[i]};return reply(comic());
+    }
     if(path.startsWith('/comic/restore/')){const i=Number(path.split('/').pop());[art[i],previous[i]]=[previous[i],art[i]];return reply(comic());}
     if(path.startsWith('/comic/art/')||path.startsWith('/comic/previous/')){
       const directory=process.env.KISSA_TEST_ART_DIR;
       const index=Number(path.split('/').pop());
-      return route.fulfill(directory?{contentType:'image/jpeg',body:await readFile(join(directory,`panel-${index+1}.jpg`))}:{contentType:'image/webp',body:await readFile(new URL('../public/kissa-hero.webp',import.meta.url))});
+      return route.fulfill(directory?{contentType:'image/jpeg',body:await readFile(join(directory,`panel-${index%4+1}.jpg`))}:{contentType:'image/webp',body:await readFile(new URL('../public/kissa-hero.webp',import.meta.url))});
     }
     if(path==='/publish'){published=true;return reply(comic());}
     return reply('Unexpected fixture request',404);
@@ -59,6 +81,10 @@ test('recording, automatic text follow-up, draft recovery, comparison, A5 PDF',a
   await page.getByRole('button',{name:'Bring your memory into your hands'}).click();
   await expect(page.getByRole('heading',{name:'Your comic book'})).toBeVisible();
   await page.getByRole('button',{name:'Generate comic illustrations'}).click();
+  await expect(page.getByRole('alert')).toContainText('generation limit');
+  await page.reload();
+  await expect(page.getByText('10 of 20 illustrations ready.',{exact:false})).toBeVisible();
+  await page.getByRole('button',{name:'Continue illustrating'}).click();
   await expect(page.getByRole('button',{name:'All panels ready'})).toBeVisible();
   await page.getByText('Refine individual panels').click();
   await page.getByRole('button',{name:'Redraw panel'}).first().click();
@@ -66,11 +92,21 @@ test('recording, automatic text follow-up, draft recovery, comparison, A5 PDF',a
   await expect(page.getByRole('button',{name:'Restore previous illustration'})).toBeVisible();
   await page.getByRole('button',{name:'Restore previous illustration'}).click();
   await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Create listening QR'}).click();
-  await page.getByRole('button',{name:'Next page'}).click();await expect(page.getByText('Page 2 of 3')).toBeVisible();
   await page.locator('#comic-language').selectOption('hi-IN');
+  const activePage=page.locator('.reader-sheet:not([hidden])');
+  await expect(page.getByText('Page 1 of 7')).toBeVisible();
+  for(let index=0;index<hindiCaptions.length;index+=4){
+    await page.getByRole('button',{name:'Next page'}).click();
+    await expect(activePage.locator('figcaption')).toHaveText(hindiCaptions.slice(index,index+4));
+    await expect(activePage.getByRole('img')).toHaveCount(4);
+  }
+  await page.getByRole('button',{name:'Next page'}).click();
+  await expect(activePage.getByRole('img',{name:'Original voice listening QR'})).toBeVisible();
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download PDF'}).click();
   const pdf=await download;await pdf.saveAs(testInfo.outputPath('hindi-comic.pdf'));
-  expect((await readFile(testInfo.outputPath('hindi-comic.pdf'))).subarray(0,5).toString()).toBe('%PDF-');
+  const contents=await readFile(testInfo.outputPath('hindi-comic.pdf'));
+  expect(contents.subarray(0,5).toString()).toBe('%PDF-');
+  expect(contents.toString('latin1')).toMatch(/\/Count 7\b/);
   await page.setViewportSize({width:390,height:844});await expect(page.getByRole('heading',{name:'Your comic book'})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });

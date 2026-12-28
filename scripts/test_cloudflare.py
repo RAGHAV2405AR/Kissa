@@ -93,9 +93,9 @@ def run(url: str, live: bool, source: Path | None) -> None:
             if live:
                 assert board["generation_mode"] == "sarvam", "Live 105B storyboard fell back"
             board = call("POST", base + "/approve", json={k: board[k] for k in ("title", "panels", "revision")})
-            assert 1 <= len(board["panels"]) <= 8
+            assert 1 <= len(board["panels"]) <= (20 if board.get("format") == "a5-v3" else 8)
             if live:
-                if board.get("format") == "a5-v2":
+                if board.get("format") in {"a5-v2", "a5-v3"}:
                     for index in range(len(board["panels"])):
                         comic = call("POST", base + "/comic/generate", json={"panel": index, "consent_public": True})
                 else:
