@@ -88,6 +88,7 @@ flowchart TD
 | **Sarvam 105B** | `sarvam-105b` | Generates language-matched follow-up questions, a story title and ordered scene notes from actual transcript passages. Kissa validates caption references before approval. |
 | **Sarvam Prism** | `sarvam-prism` · `POST /v2/systemone` | Flags illustration notes that may go beyond the transcript before approval. Review each flag, edit the notes, or use the exact transcript excerpt as the illustration direction. |
 | **Token Factory** | `embeddinggemma-2` · `POST /v2/embeddings` | Ranks a collection's approved comics by the meaning of their titles and captions. My memories sends one request per submitted search, and search vectors are kept in memory only for that request. |
+| **Content Studio** | Dubbing API · `/dubbing/jobs` | Localizes synthetic recap narration into a selected supported language. Kissa assembles the video on the device from up to three illustrated scenes and includes any existing original-voice QR. |
 | **Bulbul V4 Flash** | `bulbul:v4-flash` | Reads follow-up questions aloud. The saved text question remains available if audio synthesis fails. |
 | **Mayura / Sarvam Translate** | `mayura:v1`, `sarvam-translate:v1` | Translates approved titles and captions into the selected reading language. The PDF and listening page can use that translation while original audio is preserved. |
 | **Document AI** | `/doc-ai/v1/job/parse` | Extracts text from a consented photo of a letter or diary page. Kissa polls the job and returns an editable preview in Labs. |
@@ -301,6 +302,8 @@ For live calls, place your own credentials in the ignored `.dev.vars` file. Conf
 | `SARVAM_API_KEY` | Speech, chat, translation, Document AI and Dictate |
 
 Set the Worker variable `PRISM_SCENE_REVIEW=yes` to enable server-side reviews using the existing Sarvam secret and request budget. This adds one Decisions API request when approving or saving changed illustration notes that go beyond the exact excerpt. A flagged review leaves the storyboard and existing illustrations intact.
+
+`CONTENT_STUDIO_RECAP=yes` enables the narrated recap in the comic studio. The source is a short Bulbul narration built from the approved title and up to three captions. Content Studio uses a preset voice when dubbing into a different language. The story stores one private job reference that is usable for 24 hours. Kissa sends the synthetic WAV to Sarvam and assembles the downloadable WebM or MP4 in the browser. Original recordings and illustrations stay out of the dubbing request. [Dubbing workflow and pricing](https://docs.sarvam.ai/creative/api/dubbing/overview.md)
 | `SARVAM_VOICE_API_KEY` | Dedicated Voice Agent runtime authentication |
 | `COMIC_FACTORY_PUBLIC_HF_TOKEN` | Dedicated public SDXL inference credential |
 | `TURNSTILE_SITE_KEY` | Story creation challenge site key |

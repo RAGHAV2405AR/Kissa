@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { labsRoute, labsVoiceOrigin } from './labs.js';
-import { Models, ProviderError, languages, imageMime } from './models.js';
+import { Models, ProviderError, languages, imageMime, languageHint, recapLanguages } from './models.js';
 import { bookDetails } from './comic.js';
 import { BOOK_FORMAT, MAX_PANELS, MAX_PANEL_CAPTION, PANELS_PER_PAGE, isPanelBook } from './comicFactory.js';
 
@@ -510,7 +510,7 @@ export class MemoryStore extends DurableObject {
           return this.route(story,parts.slice(3),request,lease);
         });
         const [section,action,subaction]=parts.slice(3);
-        const ai=method==='POST'&&(section==='followup'||section==='storyboard'||section==='approve'||section==='clips'&&subaction==='transcribe'||section==='followups'&&subaction==='voice'||section==='comic'&&['generate','translate'].includes(action))
+        const ai=method==='POST'&&(section==='followup'||section==='storyboard'||section==='approve'||section==='clips'&&subaction==='transcribe'||section==='followups'&&subaction==='voice'||section==='comic'&&['generate','translate','recap'].includes(action))
           ||method==='PATCH'&&section==='comic'&&action==='panel';
         response=await (ai?this.serial('ai:'+sid,route):route());
       }
@@ -664,6 +664,7 @@ export class MemoryStore extends DurableObject {
     const b=approved(story),url=new URL(request.url).origin,modern=isPanelBook(b.format);
     const panel_art=b.panels.map((_,i)=>story.panel_art?.[i]||null);
     return {...b,art_ready:modern?panel_art.every(Boolean):!!story.art,art_version:story.art?.version||story.attempts,provider_ready:modern?this.models.bookProviderReady(Boolean(Object.keys(story.photos||{}).length)):!!this.env.AI,
+      recap_languages:modern&&this.env.CONTENT_STUDIO_RECAP==='yes'?Object.fromEntries(recapLanguages.map(code=>[code,languages[code==='or-IN'?'od-IN':code]])):null,
       image_provider:modern?this.models.bookProvider(Boolean(Object.keys(story.photos||{}).length)):'workers-ai-flux',
       panel_art,panel_previous:b.panels.map((_,i)=>story.panel_previous?.[i]||null),art_previous:story.art_previous||null,panel_attempts:story.panel_attempts||{},details:story.details||{characters:[],place:'',period:''},photos:story.photos||{},
       attempts_remaining:Math.max(0,3-story.attempts),token:story.token,has_shared_links:Boolean(story.token||story.share_hashes?.length||story.share_tokens?.length),
@@ -904,6 +905,7 @@ export class MemoryStore extends DurableObject {
   async comic(story,action,request,indexValue,lease) {
     const board=approved(story),method=request.method;
     if(!action&&method==='GET')return ok(this.comicState(story,request));
+    if(action==='recap'&&this.env.CONTENT_STUDIO_RECAP==='yes')return this.recap(story,board,request,indexValue,lease);
     if(action==='art'&&method==='GET'){
       if(isPanelBook(board.format)){
         const index=indexValue===undefined?0:Number(indexValue);
@@ -1034,6 +1036,59 @@ export class MemoryStore extends DurableObject {
         if(published?.snapshot){published.snapshot.translations=this.translations(story);await this.store.put(shareKey(await digest(story.token)),published);}
       }
       return ok(this.comicState(story,request));
+    }
+    fail(404,'Not found.');
+  }
+  async recap(story,board,request,action,lease) {
+    if(!isPanelBook(board.format)||!board.panels.every((_,index)=>story.panel_art?.[index]))
+      fail(409,'Finish the illustrations before exporting a recap.');
+    const revision=await digest(JSON.stringify(board));
+    const existing=story.recap?.revision===revision&&story.recap.expires>Date.now()?story.recap:null;
+    if(request.method==='POST'&&!action){
+      const {language,consent}=await jsonBody(request);
+      if(!recapLanguages.includes(language)||consent!==true)fail(422,'Choose a recap language and confirm the narration request.');
+      if(existing&&existing.language===language&&!existing.failed)return ok({status:'pending',panels:existing.panels});
+      if(existing&&!existing.failed&&!existing.ready)fail(409,'Wait for the current recap before starting another.');
+      const panels=[...new Set([0,Math.floor((board.panels.length-1)/2),board.panels.length-1])];
+      const original={title:board.title,captions:board.panels.map(panel=>panel.caption)};
+      const hint=languageHint(original.captions.join(' '));
+      const alternate=['en-IN','hi-IN'].find(code=>story.translations[code]?.title&&panels.every(index=>story.translations[code]?.captions?.[index]));
+      const source=['en','hi','hinglish'].includes(hint)?(hint==='en'?'en-IN':'hi-IN'):alternate;
+      if(!source)fail(422,'Translate the comic to English or Hindi before exporting its recap.');
+      const input=source===alternate&&!['en','hi','hinglish'].includes(hint)?story.translations[source]:original;
+      const narration=[input.title,...panels.map(index=>input.captions[index])].join('. ').slice(0,560);
+      await this.rateLimit(request,'comic-recap',2,86400000,story.owner);
+      if(source!==language)await this.rateLimit(request,'comic-dubbing-global',3,86400000,'global');
+      const result=await this.inference(story,lease,async()=>{
+        const audio=await this.models.recapNarration(narration,source);
+        return source===language?{audio}:{id:await this.models.dubRecap(audio,source,language)};
+      });
+      if(result.audio){
+        const bytes=new Uint8Array(result.audio);
+        let raw='';
+        for(let index=0;index<bytes.length;index+=8192)raw+=String.fromCharCode(...bytes.subarray(index,index+8192));
+        return ok({status:'ready',panels,audio:btoa(raw)});
+      }
+      story.recap={id:result.id,revision,language,panels,expires:Date.now()+86400000};
+      await this.save(story);
+      return ok({status:'pending',panels});
+    }
+    if(request.method==='GET'&&(action==='status'||action==='audio')){
+      if(!existing)fail(404,'No current recap. Start a new export.');
+      await this.rateLimit(request,'comic-recap-poll',60,600000,story.owner);
+      const result=await lease.outside(()=>this.models.recapStatus(existing.id,existing.language,action==='audio'));
+      const fresh=await this.loadStory(story.id);
+      if(!fresh||fresh.recap?.id!==existing.id||JSON.stringify(fresh.board)!==JSON.stringify(board)||!await this.sessionActive(lease.session))
+        fail(409,'The comic changed while the recap was preparing.');
+      if(result.status==='failed'||result.status==='ready'){
+        const property=result.status==='failed'?'failed':'ready';
+        if(!fresh.recap[property]){fresh.recap[property]=true;await this.save(fresh);}
+      }
+      if(action==='audio'){
+        if(!result.response)fail(409,'Recap narration is still preparing.');
+        return media(await readBounded(result.response,4_000_000),'audio/wav',request);
+      }
+      return ok({status:result.status,panels:existing.panels});
     }
     fail(404,'Not found.');
   }
