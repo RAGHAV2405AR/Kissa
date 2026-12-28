@@ -42,6 +42,8 @@ export function messageFor(error, lang = document.documentElement.lang) {
     [/redraw|attempt limit/i, 'चित्र बनाने के प्रयासों की सीमा पूरी हो गई है।'],
     [/story not found|listening link unavailable|recording not found/i, 'यह याद या रिकॉर्डिंग अब उपलब्ध नहीं है।'],
     [/memory changed|transcript changed/i, 'याद में बदलाव हुआ है। फिर प्रयास करें।'],
+    [/scene review flagged/i, 'दृश्य में ऐसे विवरण हैं जो लिखित बातचीत में नहीं हैं। चित्र के विवरण बदलें।'],
+    [/scene review is temporarily unavailable/i, 'दृश्य की जाँच अभी उपलब्ध नहीं है। फिर प्रयास करें।'],
     [/exact.*caption|caption.*exact|transcript order/i, 'कैप्शन सहेजी गई बातचीत का सटीक हिस्सा और सही क्रम में होना चाहिए।'],
     [/save a transcript|record.*first|transcription unavailable/i, 'पहले रिकॉर्डिंग करें और लिखित बातचीत सहेजें।'],
     [/answer or skip|follow-up.*completed/i, 'मौजूदा सवाल का जवाब दें या उसे छोड़ें।'],

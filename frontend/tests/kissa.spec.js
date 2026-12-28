@@ -44,7 +44,10 @@ async function fixture(page,{completed=false}={}){
     if(path.endsWith('/audio'))return route.fulfill({status:404,body:''});
     if(path==='/details'){if(method==='PUT')details=data;return reply({details,photos:{}});}
     if(path==='/storyboard'){if(method==='POST')board=format();if(method==='PATCH')board={...board,...data};return reply(board);}
-    if(path==='/approve'){board={...board,...data,approved:true};return reply(board);}
+    if(path==='/approve'){
+      if(data.panels[0].scene==='We boarded a spaceship.')return reply({scene_review:{flagged:[0]}});
+      board={...board,...data,approved:true};return reply(board);
+    }
     if(path==='/comic')return reply(comic());
     if(path==='/comic/generate'){
       const i=data.panel;
@@ -78,6 +81,12 @@ test('recording, automatic text follow-up, draft recovery, comparison, A5 PDF',a
   await page.getByRole('textbox',{name:'Book title'}).fill('A Park Memory');
   await page.reload();await expect(page.getByRole('textbox',{name:'Book title'})).toHaveValue('A Park Memory');
   await page.getByRole('button',{name:'Save storyboard draft'}).click();
+  await page.getByLabel('Illustration notes').first().fill('We boarded a spaceship.');
+  await page.getByRole('button',{name:'Bring your memory into your hands'}).click();
+  await expect(page.getByRole('alert')).toContainText('Sarvam Prism flagged scenes');
+  await expect(page.getByRole('heading',{name:'Your comic book'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Use transcript excerpt for this scene'}).click();
+  await expect(page.getByLabel('Illustration notes').first()).toHaveValue(captions[0]);
   await page.getByRole('button',{name:'Bring your memory into your hands'}).click();
   await expect(page.getByRole('heading',{name:'Your comic book'})).toBeVisible();
   await page.getByRole('button',{name:'Generate comic illustrations'}).click();

@@ -45,6 +45,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [flaggedScenes, setFlaggedScenes] = useState([]);
   const [editing, setEditing] = useState(false);
   const [draftChanged,setDraftChanged]=useState(false);
   const [obsoleteDraft,setObsoleteDraft]=useState(false);
@@ -66,6 +67,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   useEffect(() => {
     let current = true;
     setLoading(true);
+    setFlaggedScenes([]);
     Promise.all([request(path + '/followups'), request(path + '/storyboard'), request(path + '/details')])
       .then(([savedQuestions, savedBoard, profile]) => {
         if (current) {
@@ -118,6 +120,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   }
 
   function updatePanel(index, field, value) {
+    setFlaggedScenes(current=>current.filter(scene=>scene!==index));
     editBoard({ ...board, panels: board.panels.map((panel, i) =>
       i !== index ? panel : {
         ...panel, [field]: value,
@@ -131,7 +134,13 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
   function saveDraft(){return run(async()=>{setBoard(await request(path+'/storyboard',{method:'PATCH',body:JSON.stringify(payload())}));clearLocalDraft();});}
   function approve() {
     return run(async () => {
-      setBoard(await request(path + '/approve', { method: 'POST', body: JSON.stringify(payload()) }));
+      const result=await request(path + '/approve', { method: 'POST', body: JSON.stringify(payload()) });
+      if(result.scene_review){
+        setFlaggedScenes(result.scene_review.flagged);
+        return;
+      }
+      setFlaggedScenes([]);
+      setBoard(result);
       clearLocalDraft();
       setEditing(false);
       navigate('/comic/' + storyId);
@@ -185,6 +194,7 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
       setEditing(true);
     })}>{busy ? text.wait : text.generate}</button> : <>
       <p>{text.review}</p>
+      {flaggedScenes.length>0&&<p className="notice" role="alert">{tr('Sarvam Prism flagged scenes that may go beyond the transcript. Check the highlighted scenes before creating the comic.','Sarvam Prism ने कुछ दृश्य जाँचने के लिए चिह्नित किए हैं। कॉमिक बनाने से पहले उनके विवरण लिखित बातचीत से मिलाएँ।')}</p>}
       {board.format===BOOK_FORMAT&&<p className="clip-note">{tr(
         `${board.panels.length} scenes · ${Math.ceil(board.panels.length/PANELS_PER_PAGE)} reading pages. Use at least 16 story moments for a four-page comic.`,
         `${board.panels.length} दृश्य · कहानी के ${Math.ceil(board.panels.length/PANELS_PER_PAGE)} पन्ने। चार पन्नों की कॉमिक के लिए कम से कम 16 घटनाएँ साझा करें।`
@@ -205,6 +215,10 @@ export default function StoryFlow({ storyId, lang, clips, disabled, questions, s
           })()}</p>}
           <label>{text.caption}<textarea rows={3} maxLength={board.format===BOOK_FORMAT?MAX_PANEL_CAPTION:500} disabled={!editing || locked} value={panel.caption} onChange={event => updatePanel(index, 'caption', event.target.value)}/></label>
           <label>{text.scene}<textarea rows={4} disabled={!editing || locked} value={panel.scene} onChange={event => updatePanel(index, 'scene', event.target.value)}/></label>
+          {flaggedScenes.includes(index)&&<div className="notice">
+            <p>{tr('Check the people, actions and setting against the transcript.','लोगों, घटनाओं और जगह का विवरण लिखित बातचीत से मिलाएँ।')}</p>
+            <button type="button" className="secondary-action" disabled={locked||!editing} onClick={()=>updatePanel(index,'scene',panel.caption)}>{tr('Use transcript excerpt for this scene','इस दृश्य के लिए लिखित बातचीत का हिस्सा इस्तेमाल करें')}</button>
+          </div>}
         </article>)}
       </div>
       {editing ? <div className="clip-actions">{!board.approved&&<button className="secondary-action" disabled={locked||!ready||!!pending||!draftChanged} onClick={saveDraft}>{tr('Save storyboard draft','स्टोरीबोर्ड ड्राफ़्ट सहेजें')}</button>}<button className="primary" disabled={locked || !ready || !!pending || editingDetails} onClick={approve}>{busy ? text.wait : text.approve}</button></div>
