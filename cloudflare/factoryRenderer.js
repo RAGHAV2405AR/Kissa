@@ -46,7 +46,7 @@ export async function renderPublicFactory(env,prompts,dimensions,fetcher=fetch){
   const headers={'Authorization':'Bearer '+env.COMIC_FACTORY_PUBLIC_HF_TOKEN,'Content-Type':'application/json'};
   const seed=Number.isInteger(prompts.seed)?prompts.seed:crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff;
   const payload={
-    prompt,negative_prompt:'speech bubble, caption, subtitle, text, watermark, orange color cast, distorted anatomy',
+    prompt,negative_prompt:'collage, panel borders, contact sheet, speech bubble, caption, subtitle, text, watermark, orange color cast, distorted anatomy',
     prompt_2:prompt2,negative_prompt_2:'',use_negative_prompt:true,use_prompt_2:true,use_negative_prompt_2:false,
     seed,width:dimensions.width,height:dimensions.height,guidance_scale_base:9,guidance_scale_refiner:5,
     num_inference_steps_base:30,num_inference_steps_refiner:25,apply_refiner:false,
@@ -61,6 +61,16 @@ export async function renderPublicFactory(env,prompts,dimensions,fetcher=fetch){
   const stream=await result.text();
   for(const block of stream.split(/\r?\n\r?\n/)){
     const lines=block.split(/\r?\n/);
+    if(lines.includes('event: error')){
+      const payload=lines.filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trim()).join('\n');
+      let failure;
+      try{failure=JSON.parse(payload);}catch{}
+      if(typeof failure?.error==='string'&&/^You have exceeded your ZeroGPU quota\b/i.test(failure.error)){
+        const error=new Error('SDXL rejected the request before generation because its free GPU quota is exhausted.');
+        error.rejectedStatus=429;
+        throw error;
+      }
+    }
     if(!lines.includes('event: complete'))continue;
     const data=JSON.parse(lines.filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trim()).join('\n'))[0];
     const url=new URL(data?.url||'',PUBLIC_SDXL_ORIGIN);

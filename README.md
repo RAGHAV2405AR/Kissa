@@ -17,7 +17,7 @@
 
 | Voice-first storytelling | Illustrated keepsakes | Multilingual reading |
 | :--- | :--- | :--- |
-| English, Hindi and Hinglish | A5 cover, 1–8 story panels and voice QR page | English and 22 scheduled Indian languages as translation targets |
+| English, Hindi and Hinglish | A5 cover, up to 20 scenes across five reading pages, and a voice QR page | English and 22 scheduled Indian languages as translation targets |
 | 7 Sarvam product integrations | Swipeable book and downloadable PDF | Original voice stays intact across translations |
 
 ## Why Kissa?
@@ -35,7 +35,7 @@ A college trip, a conversation over chai, an unexpected reunion or a story told 
 <details>
 <summary>Explore the interactive comic features</summary>
 
-- A flexible A5 book with a cover, grouped story panels and a dedicated original-voice page.
+- New A5 comics put four transcript-backed scenes on each full reading page, with four or five full reading pages when the memory supports 16 or 20 scenes. The cover and original-voice QR each get a separate page. Shorter memories use the scenes available. Existing comics keep their layout.
 - Swipe gestures, keyboard navigation and previous/next controls.
 - Individual panel editing, regeneration, comparison and restoration of the previous successful illustration.
 - Optional names, relationships, ages, appearance, clothing, setting and consented reference photos.
@@ -56,7 +56,7 @@ flowchart TD
     F --> G{"Answer or skip?"}:::gate
     G -->|Record answer| C
     G -->|Review story| H["Optional character and setting details"]:::process
-    H --> I["Sarvam 105B · 1–8 scenes<br/>Exact transcript excerpt references"]:::sarvam
+    H --> I["Sarvam 105B · up to 20 scenes<br/>Exact transcript excerpt references"]:::sarvam
     I --> J{"Validate and approve storyboard"}:::gate
     J -->|Edit| I
     J -->|Approve| K{"Consented character photos?"}:::gate
@@ -248,6 +248,10 @@ sequenceDiagram
 | Stories with consented photos | FLUX.2 Klein 4B via Workers AI | Reusable character reference sheet and approved photo references. |
 
 Kissa adapts the Apache-licensed AI Comic Factory panel workflow. The public SDXL service uses a shared free ZeroGPU allowance. Generation requires explicit permission to send approved visual story text to that service. Reference photos and original audio remain outside the public SDXL request. Identity continuity and source-image resolution depend on the renderer; the app provides individual redraw and comparison controls.
+
+Each illustration uses one image request. The Cloudflare deployment uses FLUX for new panels, with one additional character-reference request per comic. The collection cap is 21 image requests per day, and the shared cap remains 30. A full twenty-panel comic can run in one session when the shared and provider allowances are available. Kissa resumes from saved panels, including artwork made with SDXL.
+
+Each panel is prompted from its own approved transcript excerpt and illustration notes. Kissa rejects an identical image returned for another panel and lets the user retry that scene. An explicit ZeroGPU quota rejection before rendering releases Kissa's reserved image slot.
 
 ## Security and reliability
 

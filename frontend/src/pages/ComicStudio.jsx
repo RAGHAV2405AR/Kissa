@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { request, messageFor } from '../api';
 import { BookPages, PanelEditor } from './BookPages';
+import { isPanelBook } from '../../../cloudflare/comicFactory.js';
 
 export default function ComicStudio({ lang }) {
   const { storyId } = useParams();
@@ -22,7 +23,8 @@ export default function ComicStudio({ lang }) {
   const language = book?.translation_languages?.[requestedLanguage] ? requestedLanguage : 'original';
   const translated = book?.translations?.find(item => item.language === language);
   const bookTitle = translated?.title ?? book?.title;
-  const modern=book?.format==='a5-v2';
+  const modern=isPanelBook(book?.format);
+  const completedPanels=modern?book.panel_art.filter(Boolean).length:0;
   const publicSDXL=book?.image_provider==='comic-factory-public-sdxl';
   const generationLocked=!!busy||!book?.provider_ready||(publicSDXL&&!publicConsent);
   const captions=translated?.captions??book?.panels.map(panel=>panel.caption)??[];
@@ -107,15 +109,19 @@ export default function ComicStudio({ lang }) {
     {!book && !error && <p role="status">{wording('Preparing your book…', 'किताब तैयार हो रही है…')}</p>}
     {book && <>
       <div className="comic-toolbar">
-        {modern?<button className="primary" disabled={generationLocked||book.art_ready} onClick={generatePanels}>{busy==='generate'?wording('Illustrating…','चित्र बन रहे हैं…'):book.art_ready?wording('All panels ready','सभी चित्र तैयार हैं'):wording('Generate comic illustrations','कॉमिक चित्र बनाएँ')} ✦</button>:<button className="primary" disabled={!!busy || !book.provider_ready || !book.attempts_remaining}
+        {modern?<button className="primary" disabled={generationLocked||book.art_ready} onClick={generatePanels}>{busy==='generate'?wording('Illustrating…','चित्र बन रहे हैं…'):book.art_ready?wording('All panels ready','सभी चित्र तैयार हैं'):completedPanels?wording('Continue illustrating','बाकी चित्र बनाएँ'):wording('Generate comic illustrations','कॉमिक चित्र बनाएँ')} ✦</button>:<button className="primary" disabled={!!busy || !book.provider_ready || !book.attempts_remaining}
           onClick={() => action('generate', '/comic/generate', { method: 'POST', body: JSON.stringify({ redraw: book.art_ready }) })}>
           {busy === 'generate' ? wording('Illustrating…', 'चित्र बन रहा है…') : book.art_ready ? wording('Redraw illustration', 'चित्र फिर बनाएँ') : wording('Generate illustration', 'चित्र बनाएँ')} ✦
         </button>}
         <button className="secondary-action" disabled={exportLocked} onClick={download}>{busy === 'download' ? wording('Exporting…', 'डाउनलोड हो रहा है…') : wording('Download PDF ↓', 'PDF डाउनलोड करें ↓')}</button>
         <button className="secondary-action" disabled={exportLocked} onClick={() => window.print()}>{wording('Print', 'प्रिंट करें')}</button>
       </div>
+      {modern&&!book.art_ready&&<p className="comic-hint" role="status">{wording(
+        `${completedPanels} of ${book.panels.length} illustrations ready. Progress is saved as each finishes.`,
+        `${book.panels.length} में से ${completedPanels} चित्र तैयार हैं। हर चित्र पूरा होने पर सहेजा जाता है।`
+      )}</p>}
       {modern&&<section className="comic-language" aria-label="Image provider">
-        <strong>{publicSDXL?'Comic Factory · SDXL':book.image_provider==='comic-factory-sdxl'?'Comic Factory · private SDXL':'FLUX · photo references'}</strong>
+        <strong>{publicSDXL?'Comic Factory · SDXL':book.image_provider==='comic-factory-sdxl'?'Comic Factory · private SDXL':'FLUX · character references'}</strong>
         {publicSDXL?<><p>{wording('Free shared GPU allowance. Approved text and character descriptions are sent to the public Hugging Face SDXL service. Photos and recordings are never sent to it.','साझा मुफ़्त GPU सेवा। मंज़ूर किए गए पाठ और चरित्र विवरण सार्वजनिक SDXL सेवा को भेजे जाते हैं। फोटो और रिकॉर्डिंग नहीं भेजे जाते।')}</p><label className="checkbox"><input type="checkbox" checked={publicConsent} disabled={!!busy} onChange={e=>setPublicConsent(e.target.checked)}/>{wording('I agree to send the approved visual story text to this service.','मैं मंज़ूर किए गए कहानी पाठ को इस सेवा को भेजने की अनुमति देता हूँ।')}</label></>:null}
       </section>}
       {!book.provider_ready && !book.art_ready && <p className="comic-hint">{wording('Image generation is awaiting configuration. You can still download a text keepsake.', 'चित्र बनाने की सेटिंग बाकी है। आप अपनी लिखित याद डाउनलोड कर सकते हैं।')}</p>}
@@ -145,7 +151,7 @@ export default function ComicStudio({ lang }) {
             : wording('The original voice recording stays with every language.', 'हर भाषा के साथ असली आवाज़ सुरक्षित रहती है।')}</p>}
       </section>
       {modern?<><div className="comic-workspace modern-book" ref={paper}><BookPages book={book} title={bookTitle} captions={captions} qr={qr} path={path} language={translated?.language} lang={lang}/></div>
-      <details className="book-editors"><summary>{wording('Refine individual panels','अलग-अलग चित्र बदलें')}</summary>{book.panels.map((panel,index)=><PanelEditor key={index} panel={panel} index={index} art={book.panel_art[index]} previous={book.panel_previous?.[index]} path={path} lang={lang} onRestore={index=>action('restore','/comic/restore/'+index,{method:'POST'})} attempts={book.panel_attempts?.[index]||book.panel_art[index]?.attempts||0} disabled={!!busy} generationDisabled={generationLocked} onGenerate={generatePanel} onSave={savePanel}/>)}</details>
+      <details className="book-editors"><summary>{wording('Refine individual panels','अलग-अलग चित्र बदलें')}</summary>{book.panels.map((panel,index)=><PanelEditor key={index} panel={panel} index={index} art={book.panel_art[index]} previous={book.panel_previous?.[index]} path={path} lang={lang} format={book.format} onRestore={index=>action('restore','/comic/restore/'+index,{method:'POST'})} attempts={book.panel_attempts?.[index]||book.panel_art[index]?.attempts||0} disabled={!!busy} generationDisabled={generationLocked} onGenerate={generatePanel} onSave={savePanel}/>)}</details>
       {!book.art_ready?<p className="comic-hint">{wording('Generate all illustrations before downloading the A5 book.','A5 किताब डाउनलोड करने से पहले सभी चित्र बनाएँ।')}</p>:!qr?<p className="comic-hint">{wording('Enable sharing if you want to include a listening QR in the book.','किताब में सुनने का QR जोड़ने के लिए साझा करें।')}</p>:null}</>:<div className="comic-workspace">
         <article className="comic-paper keepsake-paper" ref={paper}>
           <div className="comic-paper-top"><span>Kissa.</span><span>{wording('A memory worth keeping', 'एक याद सँजोने के लिए')}</span></div>

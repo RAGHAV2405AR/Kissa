@@ -387,6 +387,8 @@ body:has(.recording-page) {
 .comic-panel-grid.layout-4 .comic-frame:nth-child(3){grid-column:1;grid-row:2/span 2}
 .comic-panel-grid.layout-4 .comic-frame:nth-child(4){grid-column:2;grid-row:3}
 .comic-panel-grid.layout-4 .comic-frame figcaption{font-size:clamp(9px,2.8cqw,15px)}
+.square-panels .comic-panel-grid.layout-4{grid-template-rows:repeat(2,minmax(0,1fr))}
+.square-panels .comic-panel-grid.layout-4 .comic-frame{grid-area:auto}
 .comparison-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0;}
 .comparison-grid figure {margin:0;min-width:0;}
 .comparison-grid img {width:100%;height:auto;display:block;object-fit:contain;border:1px solid var(--border);border-radius:8px;}

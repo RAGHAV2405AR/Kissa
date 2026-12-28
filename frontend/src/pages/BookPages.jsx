@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-import { comicPageGroups } from '../../../cloudflare/comicFactory.js';
+import { BOOK_FORMAT, MAX_PANEL_CAPTION, comicPageGroups } from '../../../cloudflare/comicFactory.js';
 
 export function BookPages({book,title,captions,qr,path,language,lang}) {
   const tr=(en,hi)=>lang==='hi'?hi:en;
@@ -9,7 +9,7 @@ export function BookPages({book,title,captions,qr,path,language,lang}) {
   const [direction,setDirection]=useState('forward');
   const gesture=useRef(null);
   const art=index=>'/api'+path+'/comic/art/'+index+'?v='+book.panel_art[index]?.version;
-  const groups=comicPageGroups(book.panels,captions);
+  const groups=comicPageGroups(book.panels,captions,book.format);
   const total=groups.length+2;
   const current=Math.min(page,total-1);
   function turn(delta){
@@ -34,7 +34,7 @@ export function BookPages({book,title,captions,qr,path,language,lang}) {
       {book.panel_art[0]?<img className="book-cover-art" src={art(0)} alt={pageText('Cover illustration','मुखपृष्ठ चित्र')} draggable="false"/>:<div className="book-art-empty">{pageText('Cover illustration pending','मुखपृष्ठ चित्र बाकी')}</div>}
       <div className="book-cover-footer">{pageText('A story worth keeping.','एक याद सँजोने के लिए।')}</div>
     </article>,
-    ...groups.map((indices,index)=><article className="book-page book-story-page" key={'story-'+index}>
+    ...groups.map((indices,index)=><article className={'book-page book-story-page'+(book.format===BOOK_FORMAT?' square-panels':'')} key={'story-'+index}>
       <header className="comic-page-heading"><span>KISSA</span><span lang={language}>{title}</span></header>
       <div className={'comic-panel-grid layout-'+indices.length}>
         {indices.map((panel,i)=><figure className="comic-frame" key={panel}>
@@ -68,14 +68,14 @@ export function BookPages({book,title,captions,qr,path,language,lang}) {
   </section>;
 }
 
-export function PanelEditor({panel,index,art,previous,path,lang,attempts,disabled,generationDisabled,onGenerate,onSave,onRestore}) {
+export function PanelEditor({panel,index,art,previous,path,lang,format,attempts,disabled,generationDisabled,onGenerate,onSave,onRestore}) {
   const tr=(en,hi)=>lang==='hi'?hi:en;
   const [editing,setEditing]=useState(false);
   const [caption,setCaption]=useState(panel.caption);
   const [scene,setScene]=useState(panel.scene);
   return <article className="panel book-panel-editor">
     <h3>{tr('Scene','दृश्य')} {index+1}</h3>
-    {editing?<><label>{tr('Exact transcript caption','सटीक कैप्शन')}<textarea value={caption} maxLength={500} onChange={e=>setCaption(e.target.value)}/></label><label>{tr('Illustration notes','चित्र विवरण')}<textarea value={scene} maxLength={800} onChange={e=>setScene(e.target.value)}/></label>
+    {editing?<><label>{tr('Exact transcript caption','सटीक कैप्शन')}<textarea value={caption} maxLength={format===BOOK_FORMAT?MAX_PANEL_CAPTION:500} onChange={e=>setCaption(e.target.value)}/></label><label>{tr('Illustration notes','चित्र विवरण')}<textarea value={scene} maxLength={800} onChange={e=>setScene(e.target.value)}/></label>
       <button className="secondary-action" disabled={disabled} onClick={async()=>{if(await onSave(index,caption,scene))setEditing(false);}}>{tr('Save panel','चित्र सहेजें')}</button>
       <button className="secondary-action" disabled={disabled} onClick={()=>setEditing(false)}>{tr('Cancel','रद्द करें')}</button></>:<>
       <p>{panel.caption}</p><div className="clip-actions"><button className="secondary-action" disabled={disabled} onClick={()=>{setCaption(panel.caption);setScene(panel.scene);setEditing(true);}}>{tr('Edit panel','चित्र बदलें')}</button>
