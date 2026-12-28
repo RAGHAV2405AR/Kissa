@@ -1,5 +1,5 @@
 import Turnstile from './pages/Turnstile';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import { templates } from './templates';
 import { request, messageFor } from './api';
@@ -150,14 +150,47 @@ function Memories({ text, lang }) {
   const [attempt, setAttempt] = useState(0);
   const [deleting, setDeleting] = useState(null);
   const [deleteError, setDeleteError] = useState('');
+  const [query, setQuery] = useState('');
+  const [matches, setMatches] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const searchRun=useRef(0);
   useEffect(() => {
     let active = true;
     request('/stories').then(data => { if (active) setStories(data); }).catch(() => { if (active) setError(true); });
     return () => { active = false; };
   }, [attempt]);
   const comics = stories?.filter(story => story.comic_ready) ?? [];
+  const comicsById=new Map(comics.map(story=>[story.id,story]));
+  const visibleComics=matches===null?comics:matches.map(id=>comicsById.get(id)).filter(Boolean);
   const drafts = stories?.filter(story => !story.comic_ready) ?? [];
   const english = lang === 'en';
+
+  function clearSearch() {
+    searchRun.current++;
+    setQuery('');
+    setMatches(null);
+    setSearching(false);
+    setSearchError('');
+  }
+
+  async function searchMemories(event) {
+    event.preventDefault();
+    const term=query.trim();
+    if(!term||searching)return;
+    const run=++searchRun.current;
+    setSearching(true);
+    setSearchError('');
+    setMatches(null);
+    try{
+      const data=await request('/stories/search',{method:'POST',body:JSON.stringify({query:term})});
+      if(run===searchRun.current)setMatches(data);
+    }catch{
+      if(run===searchRun.current)setSearchError(english?'Memory search is unavailable. Your comics are still below.':'अभी यादों की खोज उपलब्ध नहीं है। आपकी कॉमिक्स नीचे हैं।');
+    }finally{
+      if(run===searchRun.current)setSearching(false);
+    }
+  }
 
   async function deleteMemory(id) {
     if (!window.confirm(english
@@ -186,11 +219,24 @@ function Memories({ text, lang }) {
 
   return <main className="inner memory-library"><h1>{text.memories}</h1>
     {deleteError && <p role="alert">{deleteError}</p>}
-    <CollectionSecurity english={english} onRecovered={()=>{setStories(null);setError(false);setAttempt(value=>value+1);}}/>
+    <CollectionSecurity english={english} onRecovered={()=>{clearSearch();setStories(null);setError(false);setAttempt(value=>value+1);}}/>
     {params.get('created') === '1' && <p className="notice" role="status">{text.saved}</p>}
     {error ? <><p role="alert">{text.error}</p><button className="primary" onClick={() => { setError(false); setAttempt(attempt + 1); }}>{text.retry}</button></> : stories === null ? <p role="status">{text.loading}</p> : <>
+      {comics.length>0&&<form className="panel memory-search" onSubmit={searchMemories} role="search">
+        <label htmlFor="memory-search">{english?'Search your comics by memory':'याद के विवरण से कॉमिक खोजें'}</label>
+        <div className="clip-actions">
+          <input id="memory-search" type="search" maxLength={200} value={query} disabled={searching}
+            onChange={event=>{setQuery(event.target.value);setMatches(null);setSearchError('');}}
+            placeholder={english?'The trip where it rained':'वह सफ़र जिसमें बारिश हुई थी'}/>
+          <button className="primary" disabled={searching||!query.trim()}>{searching?(english?'Searching…':'खोज रहे हैं…'):(english?'Search':'खोजें')}</button>
+          {query&&<button type="button" className="secondary-action" onClick={clearSearch}>{english?'Clear search':'खोज मिटाएँ'}</button>}
+        </div>
+        <p>{english?'Search sends your query and approved comic titles and captions to Sarvam.':'खोज के लिए आपका सवाल और मंज़ूर कॉमिक शीर्षक व कैप्शन Sarvam को भेजे जाते हैं।'}</p>
+        {searchError&&<p role="alert">{searchError}</p>}
+        {matches!==null&&<p role="status">{visibleComics.length?(english?'Closest matches':'सबसे मिलते-जुलते नतीजे'):(english?'No matching comics.':'कोई मिलती-जुलती कॉमिक नहीं मिली।')}</p>}
+      </form>}
       {comics.length ? <div className="comic-library-grid">
-        {comics.map(story => <article className="library-book-item" key={story.id}><Link className="library-book" to={'/comic/' + story.id}>
+        {visibleComics.map(story => <article className="library-book-item" key={story.id}><Link className="library-book" to={'/comic/' + story.id}>
           <div className={"library-book-cover" + (story.art_ready ? " has-art" : "")}>
             {story.art_ready && <img src={'/api/stories/' + story.id + '/comic/art'} alt=""/>}
             <span className="library-book-brand">Kissa</span>
