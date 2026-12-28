@@ -51,6 +51,37 @@ export class ProviderError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
+export const recapLanguages=['en-IN','hi-IN','bn-IN','gu-IN','kn-IN','ml-IN','mr-IN','or-IN','pa-IN','ta-IN','te-IN','as-IN'];
+const recapAssetLimit=4_000_000;
+
+function dubUrl(value,kind) {
+  let url;
+  try{url=new URL(value);}catch{}
+  const sarvam=url?.origin==='https://api.sarvam.ai'&&url.pathname.startsWith('/dubbing/'+kind+'/');
+  const azure=url?.protocol==='https:'&&!url.port&&/^[a-z0-9]+\.blob\.core\.windows\.net$/.test(url.hostname)&&url.searchParams.has('sig');
+  const studioBucket=url?.origin==='https://saas-prod-studio-app.s3.amazonaws.com'&&url.searchParams.has('X-Amz-Signature');
+  if(!url||url.username||url.password||(!sarvam&&!azure&&!studioBucket))
+    throw new ProviderError(502,'Content Studio returned an invalid media URL.');
+  return url;
+}
+
+function checkRecapWav(buffer) {
+  const view=new DataView(buffer);
+  const tag=offset=>String.fromCharCode(...new Uint8Array(buffer,offset,4));
+  if(view.byteLength<44||view.byteLength>recapAssetLimit||tag(0)!=='RIFF'||tag(8)!=='WAVE')
+    throw new ProviderError(502,'Invalid recap narration.');
+  let bytesPerSecond=0, audioBytes=0;
+  for(let offset=12;offset+8<=view.byteLength;){
+    const size=view.getUint32(offset+4,true),end=offset+8+size;
+    if(end>view.byteLength)throw new ProviderError(502,'Incomplete recap narration.');
+    if(tag(offset)==='fmt '&&size>=16)bytesPerSecond=view.getUint32(offset+16,true);
+    if(tag(offset)==='data')audioBytes+=size;
+    offset=end+(size%2);
+  }
+  if(!bytesPerSecond||audioBytes/bytesPerSecond<1||audioBytes/bytesPerSecond>60)
+    throw new ProviderError(422,'Recap narration must be between one and sixty seconds.');
+}
+
 export class Models {
   constructor(env, reserve) { this.env = env; this.reserve = reserve; }
   async sarvam(path, body) {
@@ -84,6 +115,44 @@ export class Models {
       speaker: speakers[language], model: 'bulbul:v4-flash', output_audio_codec: 'wav',
     });
     return bytesFromBase64(result.audios?.[0]);
+  }
+  async recapNarration(text,source) {
+    const audio=await this.speak(text,source==='hi-IN'?'hi':'en');
+    checkRecapWav(audio);
+    return audio;
+  }
+  async dubRecap(audio,source,target) {
+    const result=await this.sarvam('/dubbing/jobs',{
+      job_name:'Kissa recap',src_lang:source,target_langs:[target],export_options:['audio'],
+      voice_cloning:false,voice_id:'ishita',num_speakers:1,editor_flow:false,
+    });
+    const {job_id:id,upload_url:upload}=result?.data||{};
+    if(typeof id!=='string'||!(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)||/^dub_[a-zA-Z0-9_-]{1,100}$/.test(id)))
+      throw new ProviderError(502,'Content Studio returned an invalid job.');
+    const uploaded=await fetch(dubUrl(upload,'uploads'),{method:'PUT',headers:{'Content-Type':'audio/wav','x-ms-blob-type':'BlockBlob'},body:audio,redirect:'error',signal:AbortSignal.timeout(30000)});
+    if(!uploaded.ok)throw new ProviderError(502,'Could not upload recap narration to Content Studio.');
+    await this.sarvam('/dubbing/jobs/'+id+'/start',{});
+    return id;
+  }
+  async recapStatus(id,language,download=false) {
+    const read=async endpoint=>{
+      const response=await fetch('https://api.sarvam.ai/dubbing/jobs/'+id+'/'+endpoint,{
+        headers:{'api-subscription-key':this.env.SARVAM_API_KEY},redirect:'error',signal:AbortSignal.timeout(15000),
+      });
+      if(!response.ok)throw new ProviderError(502,'Content Studio status is temporarily unavailable.');
+      return (await response.json()).data;
+    };
+    const status=(await read('live-status'))?.status;
+    if(['failed','deleted'].includes(status))return {status:'failed'};
+    if(!['completed','partial_failure'].includes(status))return {status:'pending'};
+    const exports=(await read('export-status'))?.exports;
+    const output=exports?.find(entry=>entry.target_language===language&&entry.export_type==='audio');
+    if(output?.status==='failed')return {status:'failed'};
+    if(output?.status!=='completed'||output.is_stale||!output.download_url)return {status:'pending'};
+    if(!download)return {status:'ready'};
+    const response=await fetch(dubUrl(output.download_url,'exports'),{redirect:'error',signal:AbortSignal.timeout(30000)});
+    if(!response.ok||!response.body||Number(response.headers.get('Content-Length')||0)>recapAssetLimit)throw new ProviderError(502,'Recap audio is unavailable.');
+    return {status:'ready',response};
   }
   async structured(prompt, context, name, schema) {
     const result = await this.sarvam('/v2/chat/completions', {

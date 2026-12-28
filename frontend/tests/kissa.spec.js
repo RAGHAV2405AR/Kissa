@@ -150,6 +150,52 @@ test('memory search ranks approved comics and clears back to the collection',asy
   await expect(page.getByRole('heading',{name:'Sunday Tea'})).toBeVisible();
 });
 
+test('Content Studio recap downloads a narrated video and retains the original QR link',async({page},testInfo)=>{
+  const narrationFile=process.env.KISSA_RECAP_TEST_WAV;
+  const listenToken='a'.repeat(64),caption=narrationFile?'We drank tea by the station. Then we took the train home.':'We watched the sunset.';
+  const wave=Buffer.alloc(38444);
+  wave.write('RIFF');wave.writeUInt32LE(38436,4);wave.write('WAVEfmt ',8);wave.writeUInt32LE(16,16);
+  wave.writeUInt16LE(1,20);wave.writeUInt16LE(1,22);wave.writeUInt32LE(16000,24);wave.writeUInt32LE(32000,28);
+  wave.writeUInt16LE(2,32);wave.writeUInt16LE(16,34);wave.write('data',36);wave.writeUInt32LE(38400,40);
+  const sound=narrationFile?await readFile(narrationFile):wave;
+  const cover=await readFile(process.env.KISSA_RECAP_TEST_ART||new URL('../public/kissa-hero.webp',import.meta.url));
+  let polls=0,preparations=0;
+  await page.route('**/api/**',route=>{
+    const target=new URL(route.request().url()).pathname;
+    const reply=data=>route.fulfill({json:{ok:true,data}});
+    if(target==='/api/session')return reply({csrf:'fixture'});
+    if(target.endsWith('/comic'))return reply({title:narrationFile?'Tea by the Station':'Sunset',revision:'1',format:'a5-v3',panels:[{caption}],panel_art:[{version:'test'}],art_ready:true,provider_ready:true,recap_languages:{'hi-IN':'Hindi','bn-IN':'Bengali'},token:listenToken});
+    if(target.endsWith('/comic/art/0'))return route.fulfill({body:cover,contentType:'image/webp'});
+    if(target.endsWith('/recap')){
+      preparations++;
+      expect(route.request().postDataJSON()).toEqual({language:'bn-IN',consent:true});
+      return reply({status:'pending',panels:[0]});
+    }
+    if(target.endsWith('/recap/status')){
+      polls++;
+      return reply({status:polls===1?'pending':'ready',panels:[0]});
+    }
+    if(target.endsWith('/recap/audio'))return route.fulfill({body:sound,contentType:'audio/wav'});
+    return route.fulfill({status:404});
+  });
+  await page.goto('/comic/'+sid);
+  await expect(page.getByRole('button',{name:'Prepare narration'})).toBeDisabled();
+  await page.getByLabel('Narration language').selectOption('bn-IN');
+  await page.getByRole('checkbox',{name:/send the recap text/}).check();
+  await page.getByRole('button',{name:'Prepare narration'}).click();
+  await page.getByRole('button',{name:'Create video'}).click();
+  const downloadReady=page.waitForEvent('download');
+  await page.getByRole('link',{name:'Download video'}).click();
+  const download=await downloadReady;
+  const saved=testInfo.outputPath(download.suggestedFilename());
+  await download.saveAs(saved);
+  const bytes=await readFile(saved);
+  expect(bytes.length).toBeGreaterThan(1000);
+  expect(bytes.subarray(0,4).toString('hex')==='1a45dfa3'||bytes.subarray(4,8).toString()==='ftyp').toBeTruthy();
+  expect(preparations).toBe(1);
+  await expect(page.getByRole('link',{name:'Open listening page'})).toHaveAttribute('href','/listen/'+listenToken);
+});
+
 test('collection recovery and device revocation require session CSRF',async({page})=>{
   let restored=false,revoked=false;
   await page.route('**/api/**',async route=>{

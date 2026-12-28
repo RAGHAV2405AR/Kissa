@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { request, messageFor } from '../api';
 import { BookPages, PanelEditor } from './BookPages';
+import ComicRecap from './ComicRecap';
 import { isPanelBook } from '../../../cloudflare/comicFactory.js';
 
 export default function ComicStudio({ lang }) {
@@ -163,6 +164,9 @@ export default function ComicStudio({ lang }) {
           <div className="comic-paper-footer">{qr ? <><img className="keepsake-qr" src={qr} alt={wording('QR code for original voice recording', 'असली आवाज़ सुनने का QR कोड')}/><div><strong>{wording('Scan to hear the memory', 'याद सुनने के लिए स्कैन करें')}</strong><br/>{wording('The original voice behind these words.', 'इन शब्दों के पीछे की असली आवाज़।')}</div></> : <span>{wording('Made from a real moment. Kept with love.', 'एक असली पल से बनी याद।')}</span>}</div>
         </article>
       </div>}
+      {modern&&book.art_ready&&book.recap_languages&&<ComicRecap
+        key={JSON.stringify([storyId,book.revision,book.panel_art.map(art=>art?.version),language,qr])}
+        book={book} path={path} title={bookTitle} captions={captions} qr={qr} lang={lang} locked={exportLocked}/>}
       <section className="keepsake-sharing panel">
         <h2>{wording('Let your memory speak', 'अपनी याद सुनाएँ')}</h2>
         {listenUrl ? <>
