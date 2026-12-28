@@ -128,6 +128,28 @@ test('Hindi capacity error is localized',async({page})=>{
   await expect(page.getByRole('alert')).toContainText('साझा कहानी क्षमता');
 });
 
+test('memory search ranks approved comics and clears back to the collection',async({page})=>{
+  const stories=[
+    {id:'a'.repeat(32),title:'Sunday Tea',created_at:'2026-12-20',comic_ready:true},
+    {id:'b'.repeat(32),title:'Train Day',created_at:'2026-12-19',comic_ready:true},
+  ];
+  await page.route('**/api/session',route=>route.fulfill({json:{ok:true,data:{csrf:'fixture'}}}));
+  await page.route('**/api/stories',route=>route.fulfill({json:{ok:true,data:stories}}));
+  await page.route('**/api/stories/search',route=>{
+    expect(route.request().postDataJSON()).toEqual({query:'wet journey'});
+    return route.fulfill({json:{ok:true,data:[stories[1].id]}});
+  });
+  await page.goto('/memories');
+  const query=page.getByRole('searchbox',{name:'Search your comics by memory'});
+  await query.fill('wet journey');
+  await page.getByRole('button',{name:'Search',exact:true}).click();
+  await expect(page.getByRole('status')).toHaveText('Closest matches');
+  await expect(page.getByRole('heading',{name:'Train Day'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Sunday Tea'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Clear search'}).click();
+  await expect(page.getByRole('heading',{name:'Sunday Tea'})).toBeVisible();
+});
+
 test('collection recovery and device revocation require session CSRF',async({page})=>{
   let restored=false,revoked=false;
   await page.route('**/api/**',async route=>{

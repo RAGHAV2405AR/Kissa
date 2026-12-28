@@ -199,6 +199,10 @@ body:has(.recording-page) {
 
 .memory-library { max-width: 1180px; }
 .comic-library-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; }
+.memory-search { margin: 18px 0 24px; }
+.memory-search label { display: block; margin-bottom: 8px; font-weight: 700; }
+.memory-search input { flex: 1 1 240px; min-width: 0; }
+.memory-search p { margin: 10px 0 0; }
 .library-book-item { min-width: 0; }
 .memory-delete { display: block; margin: 10px 0 0; padding: 9px 0; border: 0; background: transparent; color: var(--muted); font-size: 16px; text-decoration: underline; }
 .draft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }

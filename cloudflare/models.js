@@ -113,6 +113,24 @@ export class Models {
       return answer.noul<0.8?[index]:[];
     });
   }
+  async searchComics(query, documents) {
+    const inputs=[...documents.map(({title,captions})=>`title: ${title} | text: ${captions.join('\n')}`),`task: search result | query: ${query}`];
+    const result=await this.sarvam('/v2/embeddings',{model:'embeddinggemma-2',input:inputs});
+    if(!Array.isArray(result?.data)||result.data.length!==inputs.length)
+      throw new ProviderError(502,'Memory search is temporarily unavailable.');
+    const vectors=new Map(result.data.map(item=>[item?.index,item?.embedding]));
+    const vectorAt=index=>{
+      const vector=vectors.get(index);
+      if(!Array.isArray(vector)||vector.length!==768||vector.some(value=>!Number.isFinite(value)))
+        throw new ProviderError(502,'Memory search is temporarily unavailable.');
+      return vector;
+    };
+    const queryVector=vectorAt(documents.length);
+    return documents.map(({id},index)=>{
+      const vector=vectorAt(index);
+      return {id,score:queryVector.reduce((sum,value,i)=>sum+value*vector[i],0)};
+    }).sort((a,b)=>b.score-a.score).map(({id})=>id);
+  }
   async followup(clips, previous) {
     const latest = [...clips].reverse().find(clip => clip.text.trim()).text;
     const hint = languageHint(latest);

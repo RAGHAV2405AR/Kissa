@@ -496,6 +496,8 @@ export class MemoryStore extends DurableObject {
           return this.create(owner,request,session);
         });
         else fail(404,'Not found.');
+      }else if(parts.length===3&&parts[2]==='search'&&method==='POST'){
+        response=await this.searchCollection(request,session);
       }else{
         const sid=parts[2];
         if(!STORY_ID.test(sid||''))fail(404,'Story not found.');
@@ -528,6 +530,27 @@ export class MemoryStore extends DurableObject {
       if(s){const b=currentBoard(s);items.push({id:s.id,template_id:s.template_id,language:s.language,created_at:s.created_at,title:b?.title??null,comic_ready:!!b?.approved,art_ready:!!b?.approved&&(!!s.art||!!s.panel_art?.[0])});}
     }
     return ok(items.sort((a,b)=>b.created_at.localeCompare(a.created_at)),200);
+  }
+  async searchCollection(request,session) {
+    if(!await this.sessionActive(session))fail(403,'Security session expired.');
+    const {query}=await jsonBody(request);
+    const term=textField(query,200).trim();
+    if(!term)fail(422,'Enter a memory to search for.');
+    const collection=await this.store.list({prefix:`collection:${session.owner}:`,limit:10});
+    const loadDocument=async id=>{
+      const story=await this.loadStory(id);
+      const board=story?.owner===session.owner?currentBoard(story):null;
+      return board?.approved?{id,title:board.title,captions:board.panels.map(panel=>panel.caption)}:null;
+    };
+    const comics=(await Promise.all([...collection.values()].map(loadDocument))).filter(Boolean);
+    if(!comics.length)return ok([]);
+    await this.rateLimit(request,'memory-search',10,86400000,session.owner);
+    const ranked=await this.models.searchComics(term,comics);
+    if(!await this.sessionActive(session))fail(403,'Security session expired.');
+    // Drop comics changed or removed while the remote request was running.
+    const current=await Promise.all(ranked.map(loadDocument));
+    const snapshot=new Map(comics.map(comic=>[comic.id,JSON.stringify(comic)]));
+    return ok(current.filter(comic=>comic&&JSON.stringify(comic)===snapshot.get(comic.id)).slice(0,5).map(comic=>comic.id));
   }
   async create(owner,request,session) {
     const body=await jsonBody(request);
