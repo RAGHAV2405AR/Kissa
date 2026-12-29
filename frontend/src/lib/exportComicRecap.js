@@ -29,7 +29,7 @@ export async function exportComicRecap({audio,scenes,title,qr,qrLabel,signal}) {
   const format=recapVideoFormat();
   if(!format)throw new Error('This browser does not support recap video export.');
   const context=new AudioContext();
-  let stream, recorder, animation;
+  let stream, recorder, animation, tail, startupTimeout;
   try{
     await context.resume();
     const [decoded,images,voiceQr]=await Promise.all([
@@ -70,8 +70,11 @@ export async function exportComicRecap({audio,scenes,title,qr,qrLabel,signal}) {
       }
     };
     draw(0);
+    let startRecording;
+    const started=new Promise(resolve=>{startRecording=resolve;});
     const completed=new Promise((resolve,reject)=>{
       const chunks=[];
+      recorder.onstart=startRecording;
       recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
       recorder.onstop=()=>chunks.length?resolve(new Blob(chunks,{type:format})):reject(new Error('Empty recap video.'));
       recorder.onerror=()=>reject(new Error('Could not record the recap.'));
@@ -80,14 +83,27 @@ export async function exportComicRecap({audio,scenes,title,qr,qrLabel,signal}) {
     signal?.addEventListener('abort',stop,{once:true});
     try{
       recorder.start(500);
-      const start=context.currentTime;
-      source.onended=stop;
-      source.start();
-      const frame=()=>{
-        draw(Math.min(images.length-1,Math.floor((context.currentTime-start)/decoded.duration*images.length)));
-        if(recorder.state==='recording')animation=requestAnimationFrame(frame);
+      const videoTrack=stream.getVideoTracks()[0];
+      const submitFrame=index=>{
+        draw(index);
+        videoTrack.requestFrame?.();
       };
-      animation=requestAnimationFrame(frame);
+      let start=null;
+      // Chrome may wait for its first encoded canvas frame before firing start.
+      // Prime it immediately and keep submitting frames while the encoder starts.
+      submitFrame(0);
+      animation=setInterval(()=>{
+        const elapsed=start===null?0:Math.max(0,context.currentTime-start);
+        submitFrame(Math.min(images.length-1,Math.floor(elapsed/decoded.duration*images.length)));
+      },42);
+      await Promise.race([started,completed,new Promise((_,reject)=>{
+        startupTimeout=setTimeout(()=>reject(new Error('Video encoder could not start. Please retry.')),8000);
+      })]);
+      clearTimeout(startupTimeout);
+      signal?.throwIfAborted();
+      start=context.currentTime;
+      source.onended=()=>{tail=setTimeout(stop,300);};
+      source.start();
       const video=await completed;
       signal?.throwIfAborted();
       return {video,extension:format.startsWith('video/mp4')?'mp4':'webm'};
@@ -95,7 +111,9 @@ export async function exportComicRecap({audio,scenes,title,qr,qrLabel,signal}) {
       signal?.removeEventListener('abort',stop);
     }
   }finally{
-    cancelAnimationFrame(animation);
+    clearInterval(animation);
+    clearTimeout(tail);
+    clearTimeout(startupTimeout);
     if(recorder&&recorder.state!=='inactive')recorder.stop();
     stream?.getTracks().forEach(track=>track.stop());
     await context.close();
