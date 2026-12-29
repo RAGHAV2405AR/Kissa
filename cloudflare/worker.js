@@ -663,8 +663,10 @@ export class MemoryStore extends DurableObject {
   comicState(story,request) {
     const b=approved(story),url=new URL(request.url).origin,modern=isPanelBook(b.format);
     const panel_art=b.panels.map((_,i)=>story.panel_art?.[i]||null);
+    const recapHint=languageHint(b.panels.map(panel=>panel.caption).join(' ').replace(/[।॥]/g,' '));
     return {...b,art_ready:modern?panel_art.every(Boolean):!!story.art,art_version:story.art?.version||story.attempts,provider_ready:modern?this.models.bookProviderReady(Boolean(Object.keys(story.photos||{}).length)):!!this.env.AI,
       recap_languages:modern&&this.env.CONTENT_STUDIO_RECAP==='yes'?Object.fromEntries(recapLanguages.map(code=>[code,languages[code==='or-IN'?'od-IN':code]])):null,
+      recap_default_language:recapHint==='en'?'en-IN':recapHint==='hi'||recapHint==='hinglish'?'hi-IN':null,
       image_provider:modern?this.models.bookProvider(Boolean(Object.keys(story.photos||{}).length)):'workers-ai-flux',
       panel_art,panel_previous:b.panels.map((_,i)=>story.panel_previous?.[i]||null),art_previous:story.art_previous||null,panel_attempts:story.panel_attempts||{},details:story.details||{characters:[],place:'',period:''},photos:story.photos||{},
       attempts_remaining:Math.max(0,3-story.attempts),token:story.token,has_shared_links:Boolean(story.token||story.share_hashes?.length||story.share_tokens?.length),
@@ -1051,7 +1053,7 @@ export class MemoryStore extends DurableObject {
       if(existing&&!existing.failed&&!existing.ready)fail(409,'Wait for the current recap before starting another.');
       const panels=[...new Set([0,Math.floor((board.panels.length-1)/2),board.panels.length-1])];
       const original={title:board.title,captions:board.panels.map(panel=>panel.caption)};
-      const hint=languageHint(original.captions.join(' '));
+      const hint=languageHint(original.captions.join(' ').replace(/[।॥]/g,' '));
       const alternate=['en-IN','hi-IN'].find(code=>story.translations[code]?.title&&panels.every(index=>story.translations[code]?.captions?.[index]));
       const source=['en','hi','hinglish'].includes(hint)?(hint==='en'?'en-IN':'hi-IN'):alternate;
       if(!source)fail(422,'Translate the comic to English or Hindi before exporting its recap.');

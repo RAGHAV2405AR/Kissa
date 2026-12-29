@@ -57,6 +57,14 @@ globalThis.fetch=async(input,options)=>{
 };
 const create=(consent,language='hi-IN')=>client.send(base,'POST',JSON.stringify({consent,language}),{'Content-Type':'application/json'});
 try{
+  const comicResponse=await client.send('/api/stories/'+id+'/comic');
+  assert.equal((await comicResponse.json()).data.recap_default_language,'en-IN');
+  const storedStory=await storage.get('story:'+id);
+  for(const [caption,expected] of [['हम ट्रेन में गए।','hi-IN'],['हम train में गए थे।','hi-IN'],['আমরা বাজারে গেলাম।',null]]){
+    await storage.put('story:'+id,{...storedStory,board:{...board,panels:[{caption}]}});
+    assert.equal((await (await client.send('/api/stories/'+id+'/comic')).json()).data.recap_default_language,expected);
+  }
+  await storage.put('story:'+id,storedStory);
   assert.equal((await create(false)).status,422);
   assert.equal(calls.length,0);
   assert.deepEqual((await (await create(true)).json()).data,{status:'pending',panels:[0]});
