@@ -5,7 +5,7 @@ import { exportComicRecap, recapVideoFormat } from '../lib/exportComicRecap';
 export default function ComicRecap({book,path,title,captions,qr,lang,locked}) {
   const tr=(en,hi)=>lang==='hi'?hi:en;
   const choices=book.recap_languages;
-  const [language,setLanguage]=useState('hi-IN');
+  const [language,setLanguage]=useState(()=>choices[book.recap_default_language]?book.recap_default_language:'');
   const [agreed,setAgreed]=useState(false);
   const [job,setJob]=useState(null);
   const [busy,setBusy]=useState('');
@@ -76,6 +76,7 @@ export default function ComicRecap({book,path,title,captions,qr,lang,locked}) {
     <h2>{tr('Narrated video recap','आवाज़ के साथ वीडियो झलक')}</h2>
     <p>{tr('Make a short video from up to three comic scenes. Sarvam uses a preset AI voice. If your comic already has a listening QR, it will still link to the original recording.','तीन तक दृश्यों से छोटा वीडियो बनाएँ। Sarvam की तय एआई आवाज़ इस्तेमाल होती है। मौजूदा QR असली रिकॉर्डिंग खोलेगा।')}</p>
     <label>{tr('Narration language','आवाज़ की भाषा')}<select value={language} disabled={disabled} onChange={event=>{setLanguage(event.target.value);setJob(null);setDownload(null);}}>
+      <option value="" disabled>{tr('Choose a narration language','आवाज़ की भाषा चुनें')}</option>
       {Object.entries(choices).map(([code,label])=><option key={code} value={code}>{label}</option>)}
     </select></label>
     <label className="checkbox"><input type="checkbox" checked={agreed} disabled={disabled} onChange={event=>setAgreed(event.target.checked)}/>
@@ -86,7 +87,7 @@ export default function ComicRecap({book,path,title,captions,qr,lang,locked}) {
     {(busy||polling)&&<p role="status">{busy==='render'?tr('Recording the video. Keep this tab open.','वीडियो रिकॉर्ड हो रहा है। टैब खुला रखें।'):tr('Preparing narration…','आवाज़ तैयार हो रही है…')}</p>}
     <div className="clip-actions">
       {job?.status==='ready'?<button className="primary" disabled={disabled||!agreed} onClick={renderVideo}>{tr('Create video','वीडियो बनाएँ')}</button>
-        :<button className="primary" disabled={disabled||!agreed} onClick={prepare}>{tr('Prepare narration','आवाज़ तैयार करें')}</button>}
+        :<button className="primary" disabled={disabled||!agreed||!language} onClick={prepare}>{tr('Prepare narration','आवाज़ तैयार करें')}</button>}
       {download&&<a className="secondary-action" href={download.url} download={'Kissa-recap-'+language+'.'+download.extension}>{tr('Download video','वीडियो डाउनलोड करें')}</a>}
     </div>
   </section>;

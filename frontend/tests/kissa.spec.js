@@ -164,7 +164,7 @@ test('Content Studio recap downloads a narrated video and retains the original Q
     const target=new URL(route.request().url()).pathname;
     const reply=data=>route.fulfill({json:{ok:true,data}});
     if(target==='/api/session')return reply({csrf:'fixture'});
-    if(target.endsWith('/comic'))return reply({title:narrationFile?'Tea by the Station':'Sunset',revision:'1',format:'a5-v3',panels:[{caption}],panel_art:[{version:'test'}],art_ready:true,provider_ready:true,recap_languages:{'hi-IN':'Hindi','bn-IN':'Bengali'},token:listenToken});
+    if(target.endsWith('/comic'))return reply({title:narrationFile?'Tea by the Station':'Sunset',revision:'1',format:'a5-v3',panels:[{caption}],panel_art:[{version:'test'}],art_ready:true,provider_ready:true,recap_languages:{'en-IN':'English','hi-IN':'Hindi','bn-IN':'Bengali'},recap_default_language:'en-IN',token:listenToken});
     if(target.endsWith('/comic/art/0'))return route.fulfill({body:cover,contentType:'image/webp'});
     if(target.endsWith('/recap')){
       preparations++;
@@ -180,6 +180,7 @@ test('Content Studio recap downloads a narrated video and retains the original Q
   });
   await page.goto('/comic/'+sid);
   await expect(page.getByRole('button',{name:'Prepare narration'})).toBeDisabled();
+  await expect(page.getByLabel('Narration language')).toHaveValue('en-IN');
   await page.getByLabel('Narration language').selectOption('bn-IN');
   await page.getByRole('checkbox',{name:/send the recap text/}).check();
   await page.getByRole('button',{name:'Prepare narration'}).click();
